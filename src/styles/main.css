@@ -1,0 +1,971 @@
+:root {
+  --bg: #0f1420;
+  --bg-soft: #161d2d;
+  --panel: #1b2334;
+  --panel-2: #212b40;
+  --line: #2c3852;
+  --line-soft: #232e44;
+  --text: #e8edf7;
+  --text-dim: #9aa8c2;
+  --text-faint: #6b7a97;
+
+  --accent: #4da3ff;
+  --accent-soft: #2a5c94;
+  --good: #35c46b;
+  --good-soft: #1d5c39;
+  --warn: #f0a83c;
+  --warn-soft: #6b4a15;
+  --bad: #ef5f5f;
+  --bad-soft: #6d2828;
+  --gold: #f2c14e;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.25; }
+h1 { font-size: 19px; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
+p { margin: 0; }
+
+a { color: var(--accent); }
+
+/* ---------- layout ---------- */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-wrap: wrap;
+}
+
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.topbar__brand-icon { font-size: 20px; }
+
+.topbar__metrics {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+  align-items: center;
+}
+
+.topbar__actions { display: flex; gap: 10px; align-items: center; }
+
+.layout {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidenav {
+  border-right: 1px solid var(--line);
+  background: var(--bg-soft);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidenav__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.sidenav__item:hover { background: var(--panel); color: var(--text); }
+
+.sidenav__item.is-active {
+  background: var(--accent-soft);
+  color: #fff;
+  font-weight: 500;
+}
+
+.sidenav__badge {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--bad-soft);
+  color: #ffd9d9;
+  font-size: 11px;
+  text-align: center;
+}
+
+.sidenav__badge.is-good { background: var(--good-soft); color: #c8f5da; }
+
+.sidenav__spacer { flex: 1; }
+
+.content {
+  padding: 16px;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.page { display: flex; flex-direction: column; gap: 18px; }
+
+.page__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page__head-text { flex: 1; min-width: 220px; }
+.page__title { font-size: 18px; }
+.page__subtitle { color: var(--text-dim); font-size: 13px; margin-top: 3px; }
+
+/* ---------- panels ---------- */
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  min-width: 0;
+}
+
+.panel--tight { padding: 10px; }
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.panel__title { font-size: 14px; font-weight: 600; }
+.panel__hint { color: var(--text-faint); font-size: 12px; }
+.panel__spacer { flex: 1; }
+
+.grid { display: grid; gap: 14px; }
+.grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid--auto { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- metrics ---------- */
+
+.metric {
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.metric__label {
+  color: var(--text-faint);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.metric__value {
+  font-size: 19px;
+  font-weight: 600;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.metric__note { color: var(--text-dim); font-size: 11.5px; margin-top: 2px; }
+.metric__value.is-good { color: var(--good); }
+.metric__value.is-bad { color: var(--bad); }
+.metric__value.is-warn { color: var(--warn); }
+.metric__value.is-gold { color: var(--gold); }
+
+/* ---------- pointers and affordances ---------- */
+
+/* The cursor is the cheapest affordance there is: it says what will happen before
+   the player commits. Each shape carries exactly one meaning and is never reused,
+   so a change of shape always means a change of behaviour.
+
+     pointer      pressing does something
+     help         there is an explanation; hover to read it
+     text         you can type here
+     not-allowed  the action is blocked right now, and why is in the tooltip
+     progress     the game is computing; wait a moment
+
+   Rules are written against element types rather than classes so that a component
+   added later inherits the behaviour without having to remember to opt in. */
+
+:where(button, [role='button'], summary, label.checkbox) { cursor: pointer; }
+
+/* Text fields take the I-beam across their whole box, not just the caret. */
+.input, textarea { cursor: text; }
+
+/* A select opens a list rather than accepting typing, so it keeps the arrow. */
+.select { cursor: pointer; }
+
+/* Disabled controls stay visibly inert. The reason belongs in the tooltip. */
+:where(button, input, select, textarea):disabled { cursor: not-allowed; }
+
+/* Elements carrying a tooltip or a hint. Applied where a number or a control needs
+   explaining; the tooltip itself is a `title` or a `hint` prop. */
+.has-hint { cursor: help; }
+
+/* While a long calculation runs, the whole surface says so. */
+.is-busy { cursor: progress; }
+
+/* Rows that open something on click are not rows the player can drag-select. */
+tbody tr.is-clickable { cursor: pointer; }
+
+/* Scrollable regions: the arrow is left alone on desktop, where a wheel exists, and
+   becomes a grab on touch, where dragging is the only way in. */
+@media (hover: none) {
+  .table-wrap, .table-scroll { cursor: grab; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .metric, .sidenav__item, .toast, .picon { transition: none; }
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+}
+
+.btn:hover:not(:disabled) { background: var(--line); border-color: var(--text-faint); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn--primary { background: var(--accent); border-color: var(--accent); color: #06121f; font-weight: 600; }
+.btn--primary:hover:not(:disabled) { background: #6cb4ff; border-color: #6cb4ff; }
+
+.btn--good { background: var(--good-soft); border-color: var(--good); color: #d6ffe6; }
+.btn--good:hover:not(:disabled) { background: #26734a; }
+
+.btn--warn { background: var(--warn-soft); border-color: var(--warn); color: #ffeccd; }
+.btn--warn:hover:not(:disabled) { background: #8a5f1c; }
+
+.btn--danger { background: var(--bad-soft); border-color: var(--bad); color: #ffdcdc; }
+.btn--danger:hover:not(:disabled) { background: #8f3232; }
+
+.btn--ghost { background: transparent; }
+.btn--sm { padding: 4px 8px; font-size: 12px; }
+
+.btn--block { width: 100%; }
+
+/* ---------- inputs ---------- */
+
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+.field__label {
+  color: var(--text-dim);
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.input, .select {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.input:focus, .select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.input--num { font-variant-numeric: tabular-nums; }
+.input--sm { padding: 4px 7px; font-size: 12px; }
+
+.checkbox { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.checkbox input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+/* ---------- tables ---------- */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  color: var(--text-dim);
+  font-weight: 500;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  z-index: 1;
+}
+
+tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: rgba(77, 163, 255, 0.05); }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.dim { color: var(--text-dim); }
+.faint { color: var(--text-faint); }
+.strong { font-weight: 600; }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+.warn { color: var(--warn); }
+.gold { color: var(--gold); }
+.accent { color: var(--accent); }
+
+.table-empty {
+  padding: 22px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.table-scroll { max-height: 460px; overflow-y: auto; }
+
+/* ---------- badges and pills ---------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.pill--good { background: var(--good-soft); border-color: var(--good); color: #c8f5da; }
+.pill--bad { background: var(--bad-soft); border-color: var(--bad); color: #ffd9d9; }
+.pill--warn { background: var(--warn-soft); border-color: var(--warn); color: #ffeccd; }
+.pill--accent { background: var(--accent-soft); border-color: var(--accent); color: #d8ebff; }
+.pill--gold { background: #5c4a15; border-color: var(--gold); color: #ffeec2; }
+
+/* ---------- progress ---------- */
+
+.bar {
+  height: 6px;
+  background: var(--bg);
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+}
+
+.bar__fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+.bar__fill.is-good { background: var(--good); }
+.bar__fill.is-warn { background: var(--warn); }
+.bar__fill.is-bad { background: var(--bad); }
+
+.criterion {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.criterion:last-child { border-bottom: 0; }
+.criterion__label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.criterion__value { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.criterion__bar { grid-column: 1 / -1; }
+
+/* ---------- notes / callouts ---------- */
+
+.note {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 12.5px;
+  color: var(--text-dim);
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.note--info { border-color: var(--accent-soft); background: rgba(42, 92, 148, 0.22); color: #cfe4fb; }
+.note--good { border-color: var(--good-soft); background: rgba(29, 92, 57, 0.28); color: #cdf3dd; }
+.note--warn { border-color: var(--warn-soft); background: rgba(107, 74, 21, 0.28); color: #ffe9c4; }
+.note--bad { border-color: var(--bad-soft); background: rgba(109, 40, 40, 0.3); color: #ffd9d9; }
+.note__icon { flex-shrink: 0; }
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+
+.list__item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+}
+
+.list__item.is-ordered { border-color: var(--good-soft); }
+.list__item.is-rejected { border-color: var(--bad-soft); }
+.list__item.is-skipped { opacity: 0.75; }
+
+/* ---------- toasts ---------- */
+
+.toasts {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 100;
+  max-width: 340px;
+  /* The stack sits over interactive controls; only the cards themselves
+     should receive clicks. */
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: toast-in 0.2s ease;
+}
+
+.toast__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
+}
+
+.toast__icon :deep(svg),
+.toast__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.toast--info { border-color: var(--accent-soft); }
+.toast--success { border-color: var(--good); background: #17402a; }
+.toast--warning { border-color: var(--warn); background: #45320f; }
+.toast--error { border-color: var(--bad); background: #4a1f1f; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- utilities ---------- */
+
+.hr { height: 1px; background: var(--line-soft); border: 0; margin: 4px 0; }
+.mt-0 { margin-top: 0; }
+.mt-1 { margin-top: 8px; }
+.mt-2 { margin-top: 14px; }
+.mb-1 { margin-bottom: 8px; }
+.hidden { display: none; }
+
+.scroll-y { max-height: 300px; overflow-y: auto; }
+
+/* ---------- narrow screens ---------- */
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+
+  .sidenav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .sidenav__item { white-space: nowrap; width: auto; }
+  .sidenav__spacer { display: none; }
+  .content { padding: 12px; }
+
+  .grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid--2 { grid-template-columns: 1fr; }
+
+  .topbar__metrics { width: 100%; margin-left: 0; order: 3; }
+  .topbar__actions { margin-left: auto; }
+}
+
+@media (max-width: 560px) {
+  .grid--4, .grid--3 { grid-template-columns: 1fr; }
+  .metric__value { font-size: 17px; }
+  .toasts { left: 12px; right: 12px; max-width: none; }
+  .page__title { font-size: 16px; }
+}
+/* ---------- inline status marks ---------- */
+
+/* Pills and note rows now carry an SVG mark instead of a text glyph, so the
+   wrapper has to align the box with the text baseline. */
+.pill__icon,
+.note__icon svg,
+.metric__icon svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pill__icon {
+  width: 13px;
+  height: 13px;
+  line-height: 0;
+}
+
+.pill__icon svg {
+  width: 100%;
+  height: 100%;
+  vertical-align: 0;
+}
+
+.note__icon {
+  width: 16px;
+  height: 16px;
+  line-height: 0;
+}
+
+.note__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.track__tick,
+.criterion__tick,
+.cell-name__tick {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  line-height: 0;
+}
+
+.track__tick svg,
+.criterion__tick svg,
+.cell-name__tick svg {
+  width: 100%;
+  height: 100%;
+}
+
+.criterion__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Screens that lay a picture next to a name keep their own .cell-name rule, and
+   a scoped rule cannot beat a global one on specificity alone. Repeating the
+   box model here, with the component's own class, wins because it is one
+   selector longer. */
+span.picon {
+  flex: 0 0 auto;
+}
+
+/* Button glyph: SVG mark sitting in front of the caption. */
+.btn__icon {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  line-height: 0;
+  vertical-align: -2px;
+}
+
+.btn__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- game-styled browser controls ---------- */
+
+/* Nothing in the interface should look like the browser it runs in: scrollbars,
+   selects, checkboxes, sliders and number spinners are all redrawn to match the
+   panels and buttons around them. */
+
+/* Scrollbars: slim track with a gradient thumb; hover brightens the thumb. */
+html {
+  scrollbar-color: #3d5a86 var(--bg);
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(15, 20, 32, 0.55);
+  border-radius: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #3d5a86, #2a3f61);
+  border: 2px solid var(--bg);
+  border-radius: 10px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #5b83bd, #3d5a86);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Selects: the native arrow is replaced by an in-game chevron. */
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5' fill='none' stroke='%239aa8c2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 11px 8px;
+}
+
+.select:hover {
+  border-color: var(--accent-soft);
+}
+
+.select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Checkboxes: a square tile that fills with the accent colour and a hand-drawn
+   tick when checked. */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+input[type='checkbox']:hover {
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid #06121f;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Labels that wrap a checkbox: consistent spacing and vertical centring.
+   Block-level so two of them stack in a panel; inside flex rows they are flex
+   items anyway and stay on one line. */
+.checkbox,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.checkbox + .checkbox,
+.check + .check {
+  margin-top: 10px;
+}
+
+/* Sliders: a slim track and a round thumb instead of the OS look. */
+input[type='range'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  margin: 6px 0;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #06121f;
+  box-shadow: 0 0 0 1px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.4);
+  cursor: grab;
+  transition: transform 0.1s;
+}
+
+input[type='range']::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type='range']::-webkit-slider-thumb:active {
+  cursor: grabbing;
+}
+
+input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #06121f;
+  cursor: grab;
+}
+
+input[type='range']:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 3px;
+}
+
+/* Native number spinners are hidden everywhere: NumberField draws its own
+   minus/plus buttons. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* ---------- NumberField: input with styled minus / plus ---------- */
+
+.numfield {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  max-width: 100%;
+}
+
+.numfield__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.numfield__btn:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border-right: 0;
+}
+
+.numfield__btn:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-left: 0;
+}
+
+.numfield__btn:hover:not(:disabled) {
+  background: var(--line);
+  color: var(--text);
+  border-color: var(--text-faint);
+}
+
+.numfield__btn:active:not(:disabled) {
+  background: var(--accent-soft);
+  color: #fff;
+}
+
+.numfield__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.numfield__btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.numfield__input {
+  flex: 1 1 auto;
+  width: 5ch;
+  min-width: 0;
+  border-radius: 0;
+  text-align: center;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.numfield--sm .numfield__btn {
+  width: 22px;
+}
+
+.numfield--sm .numfield__input {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 12px;
+}
+
+/* ---------- breathing room between blocks ---------- */
+
+.panel__text + .panel__hint,
+.panel__hint + .panel__hint,
+.panel__hint + .check,
+.panel__text + .check,
+.panel__hint + .slider,
+.panel__hint + .row,
+.panel__hint + .presets,
+.panel__hint + .btn,
+.panel__text + .btn,
+.panel__hint + .note,
+.panel__hint + .list {
+  margin-top: 10px;
+}
+
+.row + .row,
+.row + .panel,
+.panel + .row {
+  margin-top: 4px;
+}
+
+.screen__head + .panel,
+.screen__head + .note {
+  margin-top: 4px;
+}
