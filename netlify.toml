@@ -1,0 +1,10 @@
+# Netlify: the game is a static Vite build, so publish dist/ as is.
+[build]
+  publish = "dist"
+  command = "npm run build"
+
+# Single-page app: unknown paths fall back to index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
