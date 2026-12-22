@@ -47,10 +47,14 @@ a { color: var(--accent); }
 
 /* ---------- layout ---------- */
 
+/* The width cap comes from an inline style on .app; centring it keeps the layout
+   from hugging the left edge on a wide monitor. */
 .app {
   display: flex;
   flex-direction: column;
   min-height: 100%;
+  margin: 0 auto;
+  width: 100%;
 }
 
 .topbar {
@@ -965,7 +969,55 @@ input[type='number']::-webkit-inner-spin-button {
   margin-top: 4px;
 }
 
+/* Full-width screens (menu, tutorial, settings): a column with real gaps, so the
+   panels never touch each other the way they do inside a grid. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.screen__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.screen__sub {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 70ch;
+}
+
 .screen__head + .panel,
 .screen__head + .note {
-  margin-top: 4px;
+  margin-top: 0;
+}
+
+/* Text blocks inside a panel need their own air, not only the ones between panels. */
+.panel__text {
+  line-height: 1.6;
+}
+
+.panel__text + .panel__text,
+.panel__title + .panel__text,
+.panel__text + .steps,
+.panel__text + .mistakes,
+.panel__text + .tips,
+.panel__text + .stages,
+.panel__hint + .steps,
+.panel__hint + .mistakes,
+.panel__hint + .tips {
+  margin-top: 12px;
+}
+
+.panel__title + .panel__text {
+  margin-top: 10px;
+}
+
+.steps li + li,
+.mistakes li + li,
+.tips li + li {
+  margin-top: 6px;
 }

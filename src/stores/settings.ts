@@ -6,6 +6,7 @@
 
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
+import { FOOTFALL_MAX, FOOTFALL_MIN, FOOTFALL_PER_UNIT } from '../domain/schema.js';
 
 const STORAGE_KEY = 'kiosk-to-chain.settings.v1';
 
@@ -18,9 +19,24 @@ export const MAX_HOUR_MS = 600_000;
 export const MIN_UI_SCALE = 50;
 export const MAX_UI_SCALE = 300;
 
+/** Width the interface is capped at, in CSS pixels before the scale is applied. */
+export const MIN_GAME_WIDTH = 640;
+export const MAX_GAME_WIDTH = 1600;
+/** 0 means "fill the whole window". */
+export const GAME_WIDTH_AUTO = 0;
+
 /** Days a shop is shut after selling alcohol or tobacco to a child. */
 export const MIN_UNDERAGE_CLOSE_DAYS = 1;
 export const MAX_UNDERAGE_CLOSE_DAYS = 14;
+
+/**
+ * How busy the street is, as a multiplier of the default footfall. 0.5 is a quiet
+ * back street, 5 is a market day. It is a player preference, so it lives here and
+ * is copied into the save like `underageCloseDays`.
+ */
+export const MIN_TRAFFIC_SCALE = FOOTFALL_MIN;
+export const MAX_TRAFFIC_SCALE = FOOTFALL_MAX;
+export const DEFAULT_TRAFFIC_SCALE = FOOTFALL_PER_UNIT;
 
 export interface SpeedPreset {
   id: string;
@@ -48,8 +64,12 @@ export interface SettingsShape {
   confirmReset: boolean;
   /** Scale of the whole interface in percent: 50..300, 100 is normal size. */
   uiScale: number;
+  /** Width cap of the interface in px, 0 for "as wide as the window". */
+  gameWidth: number;
   /** Days a shop stays shut after an underage sale. */
   underageCloseDays: number;
+  /** People walking past the door per unit of demand: 0.5..5. */
+  trafficScale: number;
 }
 
 const DEFAULTS: SettingsShape = {
@@ -58,7 +78,9 @@ const DEFAULTS: SettingsShape = {
   showTutorialOnStart: true,
   confirmReset: true,
   uiScale: 100,
+  gameWidth: 1000,
   underageCloseDays: 3,
+  trafficScale: DEFAULT_TRAFFIC_SCALE,
 };
 
 function clampHourMs(v: unknown): number {
@@ -72,12 +94,27 @@ function clampUiScale(v: unknown): number {
   return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, Math.round(v)));
 }
 
+function clampGameWidth(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULTS.gameWidth;
+  if (v === GAME_WIDTH_AUTO) return GAME_WIDTH_AUTO;
+  return Math.min(MAX_GAME_WIDTH, Math.max(MIN_GAME_WIDTH, Math.round(v)));
+}
+
 function clampUnderageDays(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULTS.underageCloseDays;
   return Math.min(
     MAX_UNDERAGE_CLOSE_DAYS,
     Math.max(MIN_UNDERAGE_CLOSE_DAYS, Math.round(v)),
   );
+}
+
+/**
+ * The traffic multiplier keeps one decimal: 1.7 and 1.8 are different streets,
+ * but 1.8000000001 is just floating-point dust.
+ */
+function clampTrafficScale(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULTS.trafficScale;
+  return Math.round(Math.min(MAX_TRAFFIC_SCALE, Math.max(MIN_TRAFFIC_SCALE, v)) * 10) / 10;
 }
 
 function readStored(): SettingsShape {
@@ -95,7 +132,9 @@ function readStored(): SettingsShape {
       confirmReset:
         typeof parsed.confirmReset === 'boolean' ? parsed.confirmReset : DEFAULTS.confirmReset,
       uiScale: clampUiScale(parsed.uiScale),
+      gameWidth: clampGameWidth(parsed.gameWidth),
       underageCloseDays: clampUnderageDays(parsed.underageCloseDays),
+      trafficScale: clampTrafficScale(parsed.trafficScale),
     };
   } catch {
     // A malformed entry must not brick the app: fall back to defaults.
@@ -111,11 +150,16 @@ export const useSettingsStore = defineStore('settings', () => {
   const showTutorialOnStart = ref(initial.showTutorialOnStart);
   const confirmReset = ref(initial.confirmReset);
   const uiScale = ref(initial.uiScale);
+  const gameWidth = ref(initial.gameWidth);
   const underageCloseDays = ref(initial.underageCloseDays);
+  const trafficScale = ref(initial.trafficScale);
 
   /** Persist on every change. localStorage is synchronous and cheap here. */
   watch(
-    [hourMs, paused, showTutorialOnStart, confirmReset, uiScale, underageCloseDays],
+    [
+      hourMs, paused, showTutorialOnStart, confirmReset, uiScale, gameWidth,
+      underageCloseDays, trafficScale,
+    ],
     () => {
       try {
         const payload: SettingsShape = {
@@ -124,7 +168,9 @@ export const useSettingsStore = defineStore('settings', () => {
           showTutorialOnStart: showTutorialOnStart.value,
           confirmReset: confirmReset.value,
           uiScale: uiScale.value,
+          gameWidth: gameWidth.value,
           underageCloseDays: underageCloseDays.value,
+          trafficScale: trafficScale.value,
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       } catch {
@@ -164,8 +210,17 @@ export const useSettingsStore = defineStore('settings', () => {
     uiScale.value = clampUiScale(value);
   }
 
+  /** 0 clears the cap and lets the interface fill the window again. */
+  function setGameWidth(value: number): void {
+    gameWidth.value = clampGameWidth(value);
+  }
+
   function setUnderageCloseDays(value: number): void {
     underageCloseDays.value = clampUnderageDays(value);
+  }
+
+  function setTrafficScale(value: number): void {
+    trafficScale.value = clampTrafficScale(value);
   }
 
   function restoreDefaults(): void {
@@ -174,14 +229,17 @@ export const useSettingsStore = defineStore('settings', () => {
     showTutorialOnStart.value = DEFAULTS.showTutorialOnStart;
     confirmReset.value = DEFAULTS.confirmReset;
     uiScale.value = DEFAULTS.uiScale;
+    gameWidth.value = DEFAULTS.gameWidth;
     underageCloseDays.value = DEFAULTS.underageCloseDays;
+    trafficScale.value = DEFAULTS.trafficScale;
   }
 
   return {
-    hourMs, paused, showTutorialOnStart, confirmReset, uiScale, underageCloseDays,
+    hourMs, paused, showTutorialOnStart, confirmReset, uiScale, gameWidth, underageCloseDays,
+    trafficScale,
     running, dayMs, activePreset,
-    setHourMs, applyPreset, setPaused, togglePaused, setUiScale, setUnderageCloseDays,
-    restoreDefaults,
+    setHourMs, applyPreset, setPaused, togglePaused, setUiScale, setGameWidth,
+    setUnderageCloseDays, setTrafficScale, restoreDefaults,
   };
 });
 

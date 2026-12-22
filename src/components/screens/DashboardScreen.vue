@@ -67,18 +67,27 @@ const quickSupplyQty = ref(10);
 const quickWithdraw = ref(5000);
 const quickDeposit = ref(5000);
 
+/** Products that are empty or nearly empty, capped at six lines per order. */
+function deficitLines(): Array<{ productId: string; quantity: number }> {
+  if (!currentStore.value) return [];
+  return store.assortment(currentStore.value.id)
+    .filter((r) => r.sp.stockQty === 0 || r.low)
+    .slice(0, 6)
+    .map((r) => ({
+      productId: r.sp.productId,
+      quantity: Math.max(5, quickSupplyQty.value),
+    }));
+}
+
 async function quickSupply(): Promise<void> {
   if (!currentStore.value) return;
-  await store.supplyMany(
-    currentStore.value.id,
-    store.assortment(currentStore.value.id)
-      .filter((r) => r.sp.stockQty === 0 || r.low)
-      .slice(0, 6)
-      .map((r) => ({
-        productId: r.sp.productId,
-        quantity: Math.max(5, quickSupplyQty.value),
-      })),
-  );
+  const lines = deficitLines();
+  // The domain rejects an empty order; say so in plain words instead of an error.
+  if (lines.length === 0) {
+    store.pushToast('Все полки в норме — докупать нечего', 'info');
+    return;
+  }
+  await store.supplyMany(currentStore.value.id, lines);
 }
 
 
@@ -96,7 +105,13 @@ async function quickSupply(): Promise<void> {
         </p>
       </div>
       <div class="row">
-        <button class="btn btn--sm" @click="quickSupply()">Докупить дефицит</button>
+        <button
+          class="btn btn--sm has-hint"
+          :title="`Докупить пустые и заканчивающиеся позиции — не больше 6 строк за раз, по ${Math.max(5, quickSupplyQty)} шт каждая`"
+          @click="quickSupply()"
+        >
+          Докупить дефицит
+        </button>
       </div>
     </div>
 
@@ -107,6 +122,7 @@ async function quickSupply(): Promise<void> {
         :note="`Продаж: ${finance.salesCount} · себестоимость ${money(finance.cogs)}`"
         tone="good"
         icon="coin"
+        hint="Сколько денег принесли продажи за последний закрытый день. Это ещё не прибыль: из выручки надо вычесть закупку товара, аренду, свет и зарплаты."
       />
       <MetricCard
         label="Валовая прибыль"
@@ -114,6 +130,7 @@ async function quickSupply(): Promise<void> {
         :note="`За всё время: ${money(allFinance.grossProfit)}`"
         :tone="finance.grossProfit >= 0 ? '' : 'bad'"
         icon="trend"
+        hint="Выручка минус закупочная стоимость проданного товара. Главный показатель того, есть ли смысл в торговле: если он около нуля, после аренды точка работает в убыток."
       />
       <MetricCard
         label="Касса точки"
@@ -121,6 +138,7 @@ async function quickSupply(): Promise<void> {
         :note="`Аренда ${money(currentStore.dailyRent)}/день`"
         :tone="currentStore.cashBalance < currentStore.dailyRent * 3 ? 'warn' : ''"
         icon="coin"
+        hint="Деньги именно этой точки: с них оплачиваются закупки, аренда, электричество и зарплаты. Из кассы можно снять излишек в кошелёк владельца. Не хватило на аренду — точка встаёт."
       />
       <MetricCard
         label="Личные деньги"
@@ -128,6 +146,7 @@ async function quickSupply(): Promise<void> {
         :note="`Внесено ${money(wallet.totalDeposited)} · снято ${money(wallet.totalWithdrawn)}`"
         tone="gold"
         icon="wallet"
+        hint="Кошелёк владельца: деньги, вынутые из кассы и хранящиеся вне бизнеса. Они входят в чистые активы и в условие победы, но платить за товар их нельзя — сначала сделайте вклад в кассу."
       />
     </div>
 
@@ -257,36 +276,6 @@ async function quickSupply(): Promise<void> {
         <div v-else class="table-empty">Продаж ещё не было</div>
       </section>
 
-      <section class="panel">
-        <div class="panel__head">
-          <span class="panel__title">Симуляция большого потока операций</span>
-        </div>
-        <p class="panel__hint mb-1">
-          Прогоняет игровые дни вперёд: покупатели, закупки, автоматизация и расходы.
-          Каждая продажа — отдельная операция в журнале.
-        </p>
-        <div class="row">
-          <div class="field">
-            <label class="field__label">Дней</label>
-            <NumberField v-model="store.simulationDays" :min="1" :max="60" style="width: 110px" />
-          </div>
-          <button class="btn btn--primary" @click="store.simulate(store.simulationDays)">
-            Запустить симуляцию
-          </button>
-        </div>
-
-        <div v-if="store.batches().length > 0" class="stack mt-1">
-          <div class="list__item" v-for="b in store.batches().slice(0, 3)" :key="b.id">
-            <span class="pill" :class="b.status === 'completed' ? 'pill--good' : 'pill--warn'">
-              {{ b.status }}
-            </span>
-            <span class="dim">
-              дни {{ b.startGameDay }}–{{ b.startGameDay + b.completedDays }},
-              seed {{ b.seed }}, операций {{ b.createdOperationsCount }}
-            </span>
-          </div>
-        </div>
-      </section>
     </div>
 
     <div class="panel">

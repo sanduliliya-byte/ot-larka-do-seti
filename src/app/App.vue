@@ -26,10 +26,19 @@ const settings = useSettingsStore();
 /**
  * Interface scale for the visually impaired. `zoom` scales every px-based size at
  * once, which is what makes one slider enough for text, buttons and tables alike.
+ *
+ * The width cap is applied in the same place, and in real screen pixels: dividing the
+ * requested width by the zoom keeps a 1000 px window at 1000 px whether the text is
+ * doubled or halved. 0 means "fill the window".
  */
-const rootStyle = computed(() => ({
-  zoom: String(settings.uiScale / 100),
-}));
+const rootStyle = computed(() => {
+  const scale = settings.uiScale / 100;
+  const width = settings.gameWidth;
+  return {
+    zoom: String(scale),
+    maxWidth: width > 0 ? `${Math.round(width / scale)}px` : '',
+  };
+});
 
 onMounted(() => {
   void store.init();

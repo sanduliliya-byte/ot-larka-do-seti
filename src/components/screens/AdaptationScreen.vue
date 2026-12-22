@@ -101,12 +101,14 @@ async function resetOne(productId: string): Promise<void> {
         :note="`диапазон ${DEMAND_ADAPTATION.minFactor}–${DEMAND_ADAPTATION.maxFactor}`"
         :tone="avgFactor >= 1.05 ? 'good' : avgFactor <= 0.95 ? 'bad' : ''"
         icon="brain"
+        hint="Адаптация — это поправка, которую игра сама подбирает к спросу: если товар покупают чаще ожидаемого, коэффициент растёт, если реже — падает. Среднее по всем товарам точки."
       />
       <MetricCard
         label="Базовый спрос"
         :value="`${decimal(totalBaseline, 1)} шт/день`"
         note="по формуле этапа"
         icon="chart"
+        hint="Спрос «по паспорту»: базовое потребление товара, умноженное на масштаб этапа. Адаптация ещё не учтена."
       />
       <MetricCard
         label="Ожидаемый спрос"
@@ -114,6 +116,7 @@ async function resetOne(productId: string): Promise<void> {
         :note="`наблюдается в среднем ${decimal(totalRequested, 1)} шт`"
         tone="good"
         icon="cart"
+        hint="Прогноз на день: базовый спрос, умноженный на коэффициент адаптации. Именно от этой цифры считается, сколько товара держать на полке."
       />
       <MetricCard
         label="Обучено"
@@ -121,6 +124,7 @@ async function resetOne(productId: string): Promise<void> {
         :note="`нужно минимум ${DEMAND_ADAPTATION.minSampleDays} дня наблюдений`"
         :tone="learning.percent === 100 ? 'good' : 'warn'"
         icon="brain"
+        hint="Сколько товаров уже накопили достаточно дней наблюдений, чтобы игра могла уверенно подстроить их спрос. Пока дней мало, коэффициент держится на 1.0."
       />
     </div>
 

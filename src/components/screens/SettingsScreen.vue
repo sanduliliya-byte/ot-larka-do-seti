@@ -5,7 +5,9 @@ import { computed } from 'vue';
 import { useGameStore } from '../../stores/game';
 import {
   useSettingsStore, SPEED_PRESETS, formatDuration,
-  MAX_UI_SCALE, MIN_UI_SCALE, MAX_UNDERAGE_CLOSE_DAYS, MIN_UNDERAGE_CLOSE_DAYS,
+  MAX_UI_SCALE, MIN_UI_SCALE, MAX_GAME_WIDTH, MIN_GAME_WIDTH,
+  MAX_UNDERAGE_CLOSE_DAYS, MIN_UNDERAGE_CLOSE_DAYS,
+  MIN_TRAFFIC_SCALE, MAX_TRAFFIC_SCALE, DEFAULT_TRAFFIC_SCALE,
 } from '../../stores/settings.js';
 import { goalDescription } from '../../domain/goal.js';
 import { GOAL_NET_WORTH, UNDERAGE_FINE } from '../../domain/schema.js';
@@ -15,6 +17,18 @@ const settings = useSettingsStore();
 
 const money = new Intl.NumberFormat('ru-RU');
 const goal = goalDescription();
+
+/**
+ * Where a tick belongs on a linear slider, in percent of the track.
+ *
+ * The scale captions used to be spread evenly, so "100%" sat in the middle of the
+ * track while the handle for 100% sits at a fifth of it — the label and the handle
+ * disagreed. Positioning them by value keeps the numbers honest.
+ */
+function tickPercent(value: number, min: number, max: number): number {
+  if (max === min) return 0;
+  return Math.round(((value - min) / (max - min)) * 1000) / 10;
+}
 
 /** "3 дня" / "5 дней": the label follows the Russian plural rules. */
 function pluralDays(n: number): string {
@@ -104,6 +118,60 @@ async function reset(): Promise<void> {
     </div>
 
     <div class="panel">
+      <h2 class="panel__title">Проходимость людей</h2>
+      <p class="panel__hint">
+        Сколько людей проходит мимо двери на одну единицу спроса. {{ DEFAULT_TRAFFIC_SCALE }}× —
+        обычная улица, {{ MIN_TRAFFIC_SCALE }}× — глухой переулок, {{ MAX_TRAFFIC_SCALE }}× —
+        рынок в выходной. Масштаб действует на все точки сети и сохраняется в партии.
+      </p>
+
+      <label class="slider">
+        <span class="slider__label">
+          Проходимость: {{ settings.trafficScale.toFixed(1) }}×
+          (сейчас в день ≈ {{ store.currentStore ? store.currentStore.dailyCustomerBase : 0 }} чел.)
+        </span>
+        <input
+          type="range"
+          :min="MIN_TRAFFIC_SCALE"
+          :max="MAX_TRAFFIC_SCALE"
+          step="0.1"
+          :value="settings.trafficScale"
+          @input="settings.setTrafficScale(Number(($event.target as HTMLInputElement).value))"
+        />
+        <span class="slider__scale slider__scale--ticks">
+          <span class="slider__tick" style="left: 0%">{{ MIN_TRAFFIC_SCALE }}×</span>
+          <span
+            class="slider__tick"
+            :style="{
+              left: tickPercent(DEFAULT_TRAFFIC_SCALE, MIN_TRAFFIC_SCALE, MAX_TRAFFIC_SCALE) + '%',
+            }"
+          >{{ DEFAULT_TRAFFIC_SCALE }}×</span>
+          <span class="slider__tick" style="left: 100%">{{ MAX_TRAFFIC_SCALE }}×</span>
+        </span>
+      </label>
+
+      <div class="row row--inline">
+        <button type="button" class="btn btn--sm" @click="settings.setTrafficScale(MIN_TRAFFIC_SCALE)">
+          0.5× — тихо
+        </button>
+        <button
+          type="button"
+          class="btn btn--sm"
+          @click="settings.setTrafficScale(DEFAULT_TRAFFIC_SCALE)"
+        >
+          1.8× — обычно
+        </button>
+        <button type="button" class="btn btn--sm" @click="settings.setTrafficScale(MAX_TRAFFIC_SCALE)">
+          5× — людно
+        </button>
+      </div>
+      <p class="panel__hint">
+        Влияет только на поток: чем больше людей, тем больше визитов и тем быстрее
+        растит выручку и репутацию. Спрос на товары не меняется.
+      </p>
+    </div>
+
+    <div class="panel">
       <h2 class="panel__title">Интерфейс</h2>
       <p class="panel__hint">
         Размер текста и всего интерфейса: {{ settings.uiScale }}% от обычного.
@@ -122,10 +190,13 @@ async function reset(): Promise<void> {
           :value="settings.uiScale"
           @input="settings.setUiScale(Number(($event.target as HTMLInputElement).value))"
         />
-        <span class="slider__scale">
-          <span>{{ MIN_UI_SCALE }}%</span>
-          <span>100%</span>
-          <span>{{ MAX_UI_SCALE }}%</span>
+        <span class="slider__scale slider__scale--ticks">
+          <span class="slider__tick" style="left: 0%">{{ MIN_UI_SCALE }}%</span>
+          <span
+            class="slider__tick"
+            :style="{ left: tickPercent(100, MIN_UI_SCALE, MAX_UI_SCALE) + '%' }"
+          >100%</span>
+          <span class="slider__tick" style="left: 100%">{{ MAX_UI_SCALE }}%</span>
         </span>
       </label>
 
@@ -138,6 +209,47 @@ async function reset(): Promise<void> {
         </button>
         <button type="button" class="btn btn--sm" @click="settings.setUiScale(200)">
           Очень крупно
+        </button>
+      </div>
+
+      <div class="hr"></div>
+
+      <p class="panel__hint">
+        Ширина игры: {{ settings.gameWidth > 0 ? `${settings.gameWidth} px` : 'на весь экран' }}.
+        Ограничение держит таблицы в удобной колонке на широком мониторе.
+      </p>
+
+      <label class="slider">
+        <span class="slider__label">
+          Ширина: {{ settings.gameWidth > 0 ? `${settings.gameWidth} px` : 'авто' }}
+        </span>
+        <input
+          type="range"
+          :min="MIN_GAME_WIDTH"
+          :max="MAX_GAME_WIDTH"
+          step="20"
+          :value="settings.gameWidth > 0 ? settings.gameWidth : MAX_GAME_WIDTH"
+          @input="settings.setGameWidth(Number(($event.target as HTMLInputElement).value))"
+        />
+        <span class="slider__scale slider__scale--ticks">
+          <span class="slider__tick" style="left: 0%">{{ MIN_GAME_WIDTH }} px</span>
+          <span
+            class="slider__tick"
+            :style="{ left: tickPercent(1000, MIN_GAME_WIDTH, MAX_GAME_WIDTH) + '%' }"
+          >1000 px</span>
+          <span class="slider__tick" style="left: 100%">{{ MAX_GAME_WIDTH }} px</span>
+        </span>
+      </label>
+
+      <div class="row row--inline">
+        <button type="button" class="btn btn--sm" @click="settings.setGameWidth(1000)">
+          1000 px
+        </button>
+        <button type="button" class="btn btn--sm" @click="settings.setGameWidth(1280)">
+          Широко
+        </button>
+        <button type="button" class="btn btn--sm" @click="settings.setGameWidth(0)">
+          На весь экран
         </button>
       </div>
 
@@ -173,10 +285,16 @@ async function reset(): Promise<void> {
           :value="settings.underageCloseDays"
           @input="settings.setUnderageCloseDays(Number(($event.target as HTMLInputElement).value))"
         />
-        <span class="slider__scale">
-          <span>{{ MIN_UNDERAGE_CLOSE_DAYS }} дн.</span>
-          <span>3 дн.</span>
-          <span>{{ MAX_UNDERAGE_CLOSE_DAYS }} дн.</span>
+        <span class="slider__scale slider__scale--ticks">
+          <span class="slider__tick" style="left: 0%">{{ MIN_UNDERAGE_CLOSE_DAYS }} дн.</span>
+          <span
+            v-if="3 > MIN_UNDERAGE_CLOSE_DAYS && 3 < MAX_UNDERAGE_CLOSE_DAYS"
+            class="slider__tick"
+            :style="{
+              left: tickPercent(3, MIN_UNDERAGE_CLOSE_DAYS, MAX_UNDERAGE_CLOSE_DAYS) + '%',
+            }"
+          >3 дн.</span>
+          <span class="slider__tick" style="left: 100%">{{ MAX_UNDERAGE_CLOSE_DAYS }} дн.</span>
         </span>
       </label>
 
@@ -276,6 +394,23 @@ async function reset(): Promise<void> {
   font-size: 10px;
   color: var(--text-dim);
 }
+
+/* Captions placed by value, so a label sits under its own position on the track. */
+.slider__scale--ticks {
+  position: relative;
+  display: block;
+  height: 13px;
+}
+
+.slider__tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.slider__tick:first-child { transform: none; }
+.slider__tick:last-child { transform: translateX(-100%); }
 
 .row {
   display: flex;

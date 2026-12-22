@@ -15,7 +15,9 @@
 // Per-customer sales are what makes the operations table dense enough to be worth
 // filtering, and they let the visual scene show real purchases.
 
-import type { CustomerKind, GameState, Id, Money, SimulationBatch, StaffRole } from './types.js';
+import type {
+  CustomerKind, CustomerVisit, GameState, Id, Money, StaffMember, StaffRole,
+} from './types.js';
 import {
   applyElectricity,
   applyRent,
@@ -28,10 +30,10 @@ import {
 } from './economy.js';
 import { runAutomation } from './automation.js';
 import {
-  applyReputationDay, expectedDailyDemand, generateDayDemand, recordDemand,
+  applyReputationDay, expectedDailyDemand, footfallOf, generateDayDemand, recordDemand,
   refreshCustomerBases, trafficFactorOf, updateDemandModels, type DemandSample,
 } from './demand.js';
-import { runStaffRestock } from './staff.js';
+import { runStaffRestock, runStaffTheft } from './staff.js';
 import { findStoreProduct, getStore, storeCatalogue, totalStockQty } from './selectors.js';
 import { judgeGoal } from './goal.js';
 import { mulberry32, type Rng } from './rng.js';
@@ -44,6 +46,7 @@ import {
   HOUR_TRAFFIC_SUM,
   HOURS_PER_DAY,
   REPUTATION,
+  STAFF_PERFECT_RATING,
   STAGE_CONFIG,
   splitCustomersByHour,
 } from './schema.js';
@@ -81,30 +84,8 @@ export interface DayReport {
   automationAmount: Money;
 }
 
-export interface SimulationResult {
-  batch: SimulationBatch;
-  days: DayReport[];
-  operationsCreated: number;
-  revenue: Money;
-  cogs: Money;
-  grossProfit: Money;
-  opexPaid: Money;
-  automationOrders: number;
-  automationRejected: number;
-  automationAmount: number;
-  unitsSold: number;
-  lostUnits: number;
-  customers: number;
-  theftValue: Money;
-}
-
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-/** Deterministic seed rotation so consecutive runs differ but stay reproducible. */
-export function rotateSeed(seed: number): number {
-  return ((seed * 1664525 + 1013904223) >>> 0) % 0x7fffffff || 1;
 }
 
 interface ProductWeight {
@@ -132,6 +113,18 @@ function pickWeighted(weights: ProductWeight[], rng: Rng): ProductWeight {
     if (r <= 0) return w;
   }
   return weights[weights.length - 1];
+}
+
+/**
+ * Did the person behind the counter ask to see the child's document?
+ *
+ * Nobody at a kiosk, so the answer is always no. A hired seller checks with a chance
+ * equal to their rating over ten: a ten-star veteran never misses it, a one-star
+ * novice does it once in ten times and sells the cigarettes anyway.
+ */
+function checkedChildAge(seller: StaffMember | null, rng: Rng): boolean {
+  if (!seller) return false;
+  return rng() < seller.rating / STAFF_PERFECT_RATING;
 }
 
 /**
@@ -298,10 +291,11 @@ export function planDay(state: GameState, storeId: Id): DayPlan {
 
   const totalRequested = samples.reduce((acc, s) => acc + s.requestedQty, 0);
   // Demand says what people would buy; reputation decides how many of them actually
-  // bother to come after the shop kept running out of goods.
+  // bother to come after the shop kept running out of goods, and the player's
+  // footfall setting decides how busy the street is to begin with.
   const customers = Math.max(
     0,
-    Math.round((totalRequested / AVG_BASKET_UNITS) * trafficFactorOf(store)),
+    Math.round((totalRequested / AVG_BASKET_UNITS) * footfallOf(state) * trafficFactorOf(store)),
   );
   const customersByHour = splitCustomersByHour(customers);
 
@@ -329,6 +323,8 @@ export interface HourResult {
   finePaid: Money;
   /** True when an underage sale shut the store for the rest of the day. */
   closedByFine: boolean;
+  /** Every visitor of this hour, in arrival order, with how their visit ended. */
+  visits: CustomerVisit[];
 }
 
 /**
@@ -356,6 +352,7 @@ export function runStoreHour(
     theftUnits: 0,
     finePaid: 0,
     closedByFine: false,
+    visits: [],
   };
 
   if (store.status !== 'active' || plan.gameDay !== state.meta.currentGameDay) return result;
@@ -388,20 +385,25 @@ export function runStoreHour(
     const kind = plan.crowd[crowdOffset + i] ?? 'man';
     const isChild = kind === 'child';
 
-    // A child never buys alcohol while a seller is behind the counter; without one
-    // the forbidden request is rung up and the shop gets fined for it.
+    // A child asks for alcohol now and then. Whether the shop gets fined depends on
+    // who is behind the counter: nobody checks at all, a hired seller checks with a
+    // chance equal to their rating, and a careless seller lets it through anyway.
     const wantsAdult =
       isChild &&
       adultIds.size > 0 &&
-      !store.staff.seller &&
-      rng() < CHILD_ADULT_ATTEMPT_CHANCE;
+      rng() < CHILD_ADULT_ATTEMPT_CHANCE &&
+      !checkedChildAge(store.staff.seller, rng);
 
     const basket = drawBasket(plan.weights, remaining, rng, {
       adultIds,
       childBasket: isChild,
       forceAdult: wantsAdult,
     });
-    if (basket.length === 0) continue;
+    if (basket.length === 0) {
+      // Nothing on the list: the shopper walks past without buying anything.
+      result.visits.push({ kind, outcome: 'walked' });
+      continue;
+    }
 
     // Skip customers whose whole basket is out of stock: no operation, but a lost sale.
     const hasAnything = basket.some((line) => {
@@ -413,6 +415,7 @@ export function runStoreHour(
 
     if (!hasAnything) {
       result.turnedAway += 1;
+      result.visits.push({ kind, outcome: 'empty' });
       continue;
     }
 
@@ -423,11 +426,18 @@ export function runStoreHour(
 
     if (op.status !== 'posted') {
       result.turnedAway += 1;
+      result.visits.push({ kind, outcome: 'empty' });
       continue;
     }
 
     result.served += 1;
     result.revenue += op.revenue;
+    // A basket is one unit per product and the sale only ever drops whole lines, so
+    // comparing lengths tells whether the shopper left with the full list or not.
+    result.visits.push({
+      kind,
+      outcome: op.items.length >= basket.length ? 'served' : 'partial',
+    });
 
     for (const item of op.items) {
       soldToday.set(item.productId, (soldToday.get(item.productId) ?? 0) + item.quantity);
@@ -594,9 +604,10 @@ export interface CloseDayOptions {
 export function closeDay(
   state: GameState,
   options: CloseDayOptions = {},
-): { reports: DayReport[]; operations: number } {
+): { reports: DayReport[]; operations: number; visits: HourVisits[] } {
   const before = state.operations.length;
   const reports: DayReport[] = [];
+  const visits: HourVisits[] = [];
   const fromHour = Math.max(0, Math.min(HOURS_PER_DAY, Math.floor(options.fromHour ?? 0)));
   const gameDay = state.meta.currentGameDay;
 
@@ -608,6 +619,9 @@ export function closeDay(
 
     for (let hour = fromHour; hour < HOURS_PER_DAY; hour += 1) {
       const hourResult = runStoreHour(state, store.id, hour, plan, soldToday);
+      if (hourResult.visits.length > 0) {
+        visits.push({ storeId: store.id, hour, visits: hourResult.visits });
+      }
       report.customers += hourResult.customers;
       report.servedCustomers += hourResult.served;
       report.turnedAwayCustomers += hourResult.turnedAway;
@@ -616,6 +630,13 @@ export function closeDay(
       report.theftUnits += hourResult.theftUnits;
       report.finePaid += hourResult.finePaid;
       report.closedByFine = report.closedByFine || hourResult.closedByFine;
+    }
+
+    // Closing time: what the seller slipped into a pocket on the way out.
+    const staffLoss = runStaffTheft(state, store.id);
+    if (staffLoss > 0) {
+      report.theftValue += staffLoss;
+      report.theftUnits += 1;
     }
 
     // Reconcile what customers asked for against what they actually got.
@@ -737,81 +758,14 @@ export function closeDay(
   // last trade of a day records the day it actually finished on.
   judgeGoal(state);
 
-  return { reports, operations: state.operations.length - before };
+  return { reports, operations: state.operations.length - before, visits };
 }
 
-export interface SimulationOptions {
-  days: number;
-  seed?: number;
-}
-
-/**
- * Generate a large stream of operations for several game days.
- * The seed is rotated after the run so the next batch differs while every run
- * stays reproducible from a known (state, seed) pair.
- */
-export function runSimulation(state: GameState, options: SimulationOptions): SimulationResult {
-  const days = Math.max(1, Math.floor(options.days));
-  const seed = options.seed ?? state.meta.simulationSeed;
-
-  const batch: SimulationBatch = {
-    id: `batch-${state.nextSequence}`,
-    startedAt: nowIso(),
-    startGameDay: state.meta.currentGameDay,
-    requestedDays: days,
-    completedDays: 0,
-    createdOperationsCount: 0,
-    status: 'running',
-    seed,
-  };
-  state.nextSequence += 1;
-  state.batches.push(batch);
-
-  const result: SimulationResult = {
-    batch,
-    days: [],
-    operationsCreated: 0,
-    revenue: 0,
-    cogs: 0,
-    grossProfit: 0,
-    opexPaid: 0,
-    automationOrders: 0,
-    automationRejected: 0,
-    automationAmount: 0,
-    unitsSold: 0,
-    lostUnits: 0,
-    customers: 0,
-    theftValue: 0,
-  };
-
-  for (let i = 0; i < days; i += 1) {
-    const { reports, operations } = closeDay(state);
-    batch.completedDays += 1;
-    result.operationsCreated += operations;
-
-    for (const r of reports) {
-      result.days.push(r);
-      result.revenue += r.revenue;
-      result.cogs += r.cogs;
-      result.grossProfit += r.grossProfit;
-      result.unitsSold += r.unitsSold;
-      result.lostUnits += r.lostUnits;
-      result.customers += r.customers;
-      result.theftValue += r.theftValue;
-      result.automationOrders += r.automationOrdered;
-      result.automationRejected += r.automationRejected;
-      result.automationAmount += r.automationAmount;
-      result.opexPaid += r.rentPaid + r.electricityPaid + r.securityPaid + r.staffWages + r.finePaid;
-    }
-  }
-
-  batch.finishedAt = nowIso();
-  batch.createdOperationsCount = result.operationsCreated;
-  batch.status = batch.completedDays === days ? 'completed' : 'partial';
-  state.meta.simulationSeed = rotateSeed(seed);
-  state.meta.updatedAt = nowIso();
-
-  return result;
+/** One hour's visitors of one store, used by the scene to draw the crowd. */
+export interface HourVisits {
+  storeId: Id;
+  hour: number;
+  visits: CustomerVisit[];
 }
 
 export interface HourTraffic {
@@ -899,7 +853,9 @@ export function forecastDay(state: GameState): DayForecast[] {
       storeName: store.name,
       status: 'active',
       expectedUnits,
-      expectedCustomers: Math.round((expectedUnits / AVG_BASKET_UNITS) * trafficFactorOf(store)),
+      expectedCustomers: Math.round(
+        (expectedUnits / AVG_BASKET_UNITS) * footfallOf(state) * trafficFactorOf(store),
+      ),
       availableUnits,
       expectedRevenue,
       expectedLostUnits,
@@ -909,24 +865,3 @@ export function forecastDay(state: GameState): DayForecast[] {
   return out;
 }
 
-/** Compact digest of a simulation run for the UI summary card. */
-export function summarizeRun(result: SimulationResult) {
-  const best = [...result.days].sort((a, b) => b.revenue - a.revenue)[0] ?? null;
-  return {
-    days: result.batch.completedDays,
-    operations: result.operationsCreated,
-    revenue: result.revenue,
-    cogs: result.cogs,
-    grossProfit: result.grossProfit,
-    opexPaid: result.opexPaid,
-    netCashEffect: result.grossProfit - result.opexPaid,
-    unitsSold: result.unitsSold,
-    lostUnits: result.lostUnits,
-    customers: result.customers,
-    theftValue: result.theftValue,
-    automationOrders: result.automationOrders,
-    automationRejected: result.automationRejected,
-    automationAmount: result.automationAmount,
-    bestDay: best,
-  };
-}

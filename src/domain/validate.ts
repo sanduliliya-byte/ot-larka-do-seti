@@ -1,8 +1,10 @@
 // Structural and arithmetic validation (SPEC section 6.2).
 // Reports problems instead of hiding them: nothing is rounded away, nothing is rewritten.
 
-import type { GameState, Id, Money, Operation } from './types.js';
-import { DEFAULT_UNDERAGE_CLOSE_DAYS, REPUTATION } from './schema.js';
+import type { GameState, Id, Money, Operation, StaffMember } from './types.js';
+import {
+  DEFAULT_UNDERAGE_CLOSE_DAYS, FOOTFALL_PER_UNIT, REPUTATION, STAFF_TIERS,
+} from './schema.js';
 
 export interface ValidationIssue {
   code: string;
@@ -355,6 +357,30 @@ export function journalCashSum(state: GameState, storeId?: Id): Money {
 }
 
 /**
+ * A pre-rating save stored staff as booleans. Give such a person the middle band, so
+ * loading an old run never turns the whole staff into thieves.
+ */
+function staffFromFlag(flag: unknown): StaffMember | null {
+  if (flag && typeof flag === 'object' && typeof (flag as StaffMember).rating === 'number') {
+    const member = flag as StaffMember;
+    const tier = STAFF_TIERS[member.tier] ? member.tier : 'normal';
+    return {
+      rating: Math.min(10, Math.max(1, Math.round(member.rating))),
+      tier,
+      hiredOnDay: Number.isSafeInteger(member.hiredOnDay) ? member.hiredOnDay : 0,
+    };
+  }
+  if (flag !== true) return null;
+
+  const band = STAFF_TIERS.normal;
+  return {
+    rating: Math.round((band.ratingMin + band.ratingMax) / 2),
+    tier: 'normal',
+    hiredOnDay: 0,
+  };
+}
+
+/**
  * Fill in fields added after a save was written.
  *
  * Saves are not versioned migrations: a run created before reputation, staff or the
@@ -365,6 +391,13 @@ export function journalCashSum(state: GameState, storeId?: Id): Money {
 export function normalizeLoadedState(state: GameState): GameState {
   if (typeof state.meta.underageCloseDays !== 'number' || !Number.isFinite(state.meta.underageCloseDays)) {
     state.meta.underageCloseDays = DEFAULT_UNDERAGE_CLOSE_DAYS;
+  }
+  if (
+    typeof state.meta.footfallScale !== 'number' ||
+    !Number.isFinite(state.meta.footfallScale) ||
+    state.meta.footfallScale <= 0
+  ) {
+    state.meta.footfallScale = FOOTFALL_PER_UNIT;
   }
 
   for (const store of state.stores) {
@@ -378,9 +411,11 @@ export function normalizeLoadedState(state: GameState): GameState {
     if (typeof store.closedUntilDay !== 'number' || !Number.isFinite(store.closedUntilDay)) {
       store.closedUntilDay = undefined;
     }
+    // Staff used to be two flags. A save from before ratings get an ordinary
+    // middle-of-the-road person, so an old run does not suddenly turn careless.
     store.staff = {
-      seller: store.staff?.seller === true,
-      buyer: store.staff?.buyer === true,
+      seller: staffFromFlag(store.staff?.seller),
+      buyer: staffFromFlag(store.staff?.buyer),
     };
   }
 

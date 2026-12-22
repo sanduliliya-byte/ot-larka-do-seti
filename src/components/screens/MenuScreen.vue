@@ -8,9 +8,15 @@ import { GOAL_NET_WORTH } from '../../domain/schema.js';
 
 const store = useGameStore();
 
-/** null = not asked yet; true/false = the player's answer. */
-const ageChoice = ref<boolean | null>(null);
-const showAgeGate = ref(true);
+/**
+ * null = not asked yet; true/false = the player's answer.
+ *
+ * The gate only makes sense before a run exists. Coming back from the game must not
+ * ask again, so a save on disk means the answer is already known and is taken from it.
+ */
+const knownAdultContent = computed(() => (store.hasSave ? store.state.meta.adultContent : null));
+const ageChoice = ref<boolean | null>(knownAdultContent.value);
+const showAgeGate = ref(knownAdultContent.value === null);
 
 const canStart = computed(() => ageChoice.value !== null);
 

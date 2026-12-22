@@ -7,7 +7,7 @@ import {
   adaptationSummary, demandFactorOf, expectedDailyDemand, resetAdaptationFor,
   resetAllAdaptation,
 } from '../../src/domain/demand.js';
-import { closeDay, forecastDay, runSimulation } from '../../src/domain/simulation.js';
+import { closeDay, forecastDay } from '../../src/domain/simulation.js';
 import { performUpgrade } from '../../src/domain/progression.js';
 import { applySale, applyPlayerDeposit } from '../../src/domain/economy.js';
 import type { GameState } from '../../src/domain/types.js';
@@ -407,9 +407,9 @@ describe('автоматизация закупок', () => {
       triggerBelowOrEqualQty: 10, targetStockQty: 40,
     });
 
-    const result = runSimulation(s, { days: 14, seed: 777 });
+    // Fourteen game days, closed the same way the timer closes them.
+    for (let day = 0; day < 14; day += 1) closeDay(s);
 
-    expect(result.automationOrders + result.automationRejected).toBeGreaterThan(0);
     expect(s.automationEvents.length).toBeGreaterThan(0);
     expect(s.automationEvents.some((e) => e.status === 'ordered')).toBe(true);
     // Every automation-driven supply must be tagged so the UI can attribute it.

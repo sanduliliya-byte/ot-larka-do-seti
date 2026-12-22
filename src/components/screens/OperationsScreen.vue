@@ -139,14 +139,34 @@ const rejectedOps = computed(() => filtered.value.filter((op) => op.status === '
     </div>
 
     <div class="grid grid--4">
-      <MetricCard label="Операций в выборке" :value="num(totals.count)" :note="`проведено ${totals.posted}, отклонено ${totals.rejected}`" icon="doc" />
-      <MetricCard label="Выручка по выборке" :value="money(totals.revenue)" :note="`себестоимость ${money(totals.cogs)}`" tone="good" icon="coin" />
-      <MetricCard label="Расходы по выборке" :value="money(totals.expenses)" tone="warn" icon="chart" />
+      <MetricCard
+        label="Операций в выборке"
+        :value="num(totals.count)"
+        :note="`проведено ${totals.posted}, отклонено ${totals.rejected}`"
+        icon="doc"
+        hint="Сколько записей попало под фильтры. Проведённые — это реально случившиеся события, отклонённые — попытки, которым что-то помешало (например, не хватило денег)."
+      />
+      <MetricCard
+        label="Выручка по выборке"
+        :value="money(totals.revenue)"
+        :note="`себестоимость ${money(totals.cogs)}`"
+        tone="good"
+        icon="coin"
+        hint="Сумма всех продаж в выборке. Себестоимость — сколько товар стоил компании при закупке."
+      />
+      <MetricCard
+        label="Расходы по выборке"
+        :value="money(totals.expenses)"
+        tone="warn"
+        icon="chart"
+        hint="Все траты выборки: закупка товара, аренда, электричество, зарплаты, охрана, штрафы и переплаты."
+      />
       <MetricCard
         label="Изменение кассы"
         :value="`${totals.cashDelta >= 0 ? '+' : '−'}${money(Math.abs(totals.cashDelta))}`"
         :tone="totals.cashDelta >= 0 ? 'good' : 'bad'"
         icon="coin"
+        hint="Насколько изменились деньги в кассе из-за выбранных операций: поступления минус списания. Закупка товара уменьшает кассу, но не является убытком — это обмен денег на товар."
       />
     </div>
 

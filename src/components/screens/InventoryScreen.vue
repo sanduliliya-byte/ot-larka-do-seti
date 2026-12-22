@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useGameStore } from '../../stores/game';
 import MetricCard from '../ui/MetricCard.vue';
+import HintBubble from '../ui/HintBubble.vue';
 import ProductIcon from '../ui/ProductIcon.vue';
 import NumberField from '../ui/NumberField.vue';
 import { money, num, percent } from '../../utils/format';
@@ -125,15 +126,34 @@ const storeValue = computed(() =>
     </div>
 
     <div class="grid grid--4">
-      <MetricCard label="Позиций в фильтре" :value="num(totals.positions)" :note="`из ${store.assortment(currentStore.id).length}`" icon="doc" />
-      <MetricCard label="Единиц на полках" :value="num(totals.units)" :note="`пусто: ${totals.emptyCount}`" icon="chart" />
-      <MetricCard label="Стоимость остатков" :value="money(totals.value)" note="по себестоимости" icon="doc" />
+      <MetricCard
+        label="Позиций в фильтре"
+        :value="num(totals.positions)"
+        :note="`из ${store.assortment(currentStore.id).length}`"
+        icon="doc"
+        hint="Сколько товарных позиций подходит под выбранные поиск и фильтр. Всего позиций в ассортименте точки — справа."
+      />
+      <MetricCard
+        label="Единиц на полках"
+        :value="num(totals.units)"
+        :note="`пусто: ${totals.emptyCount}`"
+        icon="chart"
+        hint="Сколько штук товара сейчас лежит на полках. Пустые позиции — те, что уже полностью раскупили: каждая такая полка теряет покупателей."
+      />
+      <MetricCard
+        label="Стоимость остатков"
+        :value="money(totals.value)"
+        note="по себестоимости"
+        icon="doc"
+        hint="Сколько стоили бы все остатки, если закупить их заново. Эти деньги уже вложены в товар и входят в чистые активы — но не лежат в кассе."
+      />
       <MetricCard
         label="Потенциальная прибыль"
         :value="money(potentialProfit)"
         :note="`розница ${money(totals.retail)} − закуп ${money(totals.cost)}`"
         tone="good"
         icon="box"
+        hint="Сколько заработаете, если распродадите всё, что сейчас на полках, по текущим ценам: выручка по рознице минус закупочная стоимость остатка."
       />
     </div>
 
@@ -182,13 +202,34 @@ const storeValue = computed(() =>
           <thead>
             <tr>
               <th>Товар</th>
-              <th class="num">Остаток</th>
-              <th class="num">Ожид./день</th>
-              <th class="num">Хватит на</th>
-              <th class="num">Закуп</th>
-              <th class="num">Продажа</th>
-              <th class="num">Маржа</th>
-              <th class="num">Стоимость</th>
+              <th class="num">
+                Остаток
+                <HintBubble text="Сколько штук этого товара сейчас на полке. Ноль — полка пуста, и покупатели уходят ни с чем." label="Остаток" />
+              </th>
+              <th class="num">
+                Ожид./день
+                <HintBubble text="Ожидаемый спрос: сколько таких товаров в среднем покупают за день. Игра учится на ваших продажах, поэтому число меняется." label="Ожидаемый спрос" />
+              </th>
+              <th class="num">
+                Хватит на
+                <HintBubble text="На сколько дней хватит текущего остатка при сегодняшнем спросе. Меньше двух — пора закупаться." label="Дней запаса" />
+              </th>
+              <th class="num">
+                Закуп
+                <HintBubble text="Цена одной единицы у поставщика. Сколько спишется с кассы при закупке." label="Закупочная цена" />
+              </th>
+              <th class="num">
+                Продажа
+                <HintBubble text="Цена одной единицы для покупателя. Именно она идёт в выручку." label="Цена продажи" />
+              </th>
+              <th class="num">
+                Маржа
+                <HintBubble text="Разница между ценой продажи и закупом с одной штуки товара. Чем выше маржа, тем быстрее отбиваются аренда и электричество." label="Маржа" />
+              </th>
+              <th class="num">
+                Стоимость
+                <HintBubble text="Сколько вложено в этот остаток по себестоимости (закуп × остаток). Входит в чистые активы точки." label="Стоимость остатка" />
+              </th>
               <th>Действия</th>
             </tr>
           </thead>

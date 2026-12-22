@@ -4,6 +4,7 @@
 // `icon` is a key into ICON_ART, not a character: emoji render differently per
 // platform and cannot be tinted to match the tone of the card.
 import { iconSvg } from '../../assets/art.js';
+import HintBubble from './HintBubble.vue';
 
 withDefaults(
   defineProps<{
@@ -24,6 +25,7 @@ withDefaults(
     <div class="metric__label">
       <span v-if="icon" class="metric__icon" v-html="iconSvg(icon)" aria-hidden="true" />
       {{ label }}
+      <HintBubble v-if="hint" :text="hint" :label="label" class="metric__hint" />
     </div>
     <div class="metric__value" :class="tone ? `is-${tone}` : ''">{{ value }}</div>
     <div v-if="note" class="metric__note">{{ note }}</div>

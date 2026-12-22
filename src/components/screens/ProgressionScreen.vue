@@ -95,24 +95,28 @@ const wallet = computed(() => store.wallet);
         :note="`аренда ${money(store.stageConfig.dailyRent)}/день`"
         tone="gold"
         icon="store"
+        hint="Формат вашего бизнеса: ларёк, магазин, супермаркет или торговая сеть. Чем выше этап, тем больше спрос, товаров на полках и точек в сети."
       />
       <MetricCard
         label="Следующий этап"
         :value="progression.nextStage ? STAGE_CONFIG[progression.nextStage].label : '—'"
         :note="progression.nextStage ? `стоимость перехода ${money(progression.cost)}` : 'всё пройдено'"
         icon="play"
+        hint="Куда вы растите. Переход платный и выполняется только когда закрыты все условия ниже — выручка, число продаж, деньги в кассе."
       />
       <MetricCard
         label="Условий выполнено"
         :value="`${progression.criteria.filter((c) => c.met).length} / ${progression.criteria.length}`"
         :tone="progression.canPerform ? 'good' : 'warn'"
         icon="check"
+        hint="Сколько условий перехода выполнено. Пока не закрыты все, кнопка повышения этапа недоступна."
       />
       <MetricCard
         label="Точек в сети"
         :value="String(store.state.stores.length)"
         :note="`касса ${money(store.networkCash)}`"
         icon="store"
+        hint="Сколько магазинов у вас сейчас. Начиная с супермаркета можно открывать новые точки — каждая приносит свой поток покупателей."
       />
     </div>
 

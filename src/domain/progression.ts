@@ -263,7 +263,7 @@ function createBranch(state: GameState, format: StoreFormat, name: string): Stor
     electricityPerUnit: cfg.electricityPerUnit,
     hasSecurity: false,
     reputation: REPUTATION.start,
-    staff: { seller: false, buyer: false },
+    staff: { seller: null, buyer: null },
   };
   state.stores.push(store);
   return store;

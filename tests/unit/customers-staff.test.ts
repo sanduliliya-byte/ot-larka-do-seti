@@ -12,10 +12,12 @@ import { canHireStaff, staffInfo, staffDailyWages, runStaffRestock } from '../..
 import { normalizeLoadedState } from '../../src/domain/validate.js';
 import { getStore, storeCatalogue } from '../../src/domain/selectors.js';
 import {
-  CHILD_HOURS, CUSTOMER_MIX, DEFAULT_UNDERAGE_CLOSE_DAYS, REPUTATION,
-  STAFF_CONFIG, UNDERAGE_FINE,
+  CHILD_HOURS, CUSTOMER_MIX, DEFAULT_UNDERAGE_CLOSE_DAYS, FOOTFALL_PER_UNIT,
+  REPUTATION, STAFF_CONFIG, STAFF_TIERS, UNDERAGE_FINE,
 } from '../../src/domain/schema.js';
-import type { CustomerKind, GameState, Operation } from '../../src/domain/types.js';
+import type {
+  CustomerKind, GameState, Operation, StaffRole, StaffTier,
+} from '../../src/domain/types.js';
 
 const SID = 'store-1';
 
@@ -89,6 +91,19 @@ function fineOperations(state: GameState): Operation[] {
   );
 }
 
+/** Put a person of a known rating on a seat, skipping the hiring roll. */
+function seat(state: GameState, role: StaffRole, rating: number, tier: StaffTier = 'normal'): void {
+  getStore(state, SID).staff[role] = { rating, tier, hiredOnDay: state.meta.currentGameDay };
+}
+
+/** What a hired person walks off with, booked as a theft by staff. */
+function staffTheftValue(state: GameState): number {
+  return state.operations
+    .filter((op) => op.type === 'theft' && op.status === 'posted'
+      && op.meta && 'staff' in op.meta && op.meta.staff)
+    .reduce((acc, op) => acc + (op.meta && 'lostValue' in op.meta ? op.meta.lostValue : 0), 0);
+}
+
 describe('репутация магазина и поток покупателей', () => {
   it('trafficFactorOf растёт линейно от 0.35 при нуле до 1 при сотне', () => {
     const s = createInitialState();
@@ -121,7 +136,7 @@ describe('репутация магазина и поток покупателе
     const s = createInitialState();
     const store = getStore(s, SID);
     store.reputation = 80;
-    store.staff.seller = true;
+    seat(s, 'seller', 8);
 
     applyReputationDay(s, SID, { customers: 10, turnedAway: 0 });
     expect(store.reputation).toBe(80 + REPUTATION.gainPerCleanDay + REPUTATION.gainPerSellerBonus);
@@ -161,10 +176,12 @@ describe('репутация магазина и поток покупателе
   });
 
   it('чистые дни при полных полках восстанавливают репутацию', () => {
-    // A kiosk keeps its shelves full on the starting capital, so the day is clean.
+    // The test is about reputation, not about money: top the till up so every shelf
+    // is genuinely full and no shopper is turned away.
     const s = createInitialState();
     const store = getStore(s, SID);
     store.reputation = 70;
+    store.cashBalance = 200_000;
     stockUp(s, 100);
 
     for (let day = 0; day < 7; day += 1) {
@@ -207,6 +224,56 @@ describe('покупатели в плане дня', () => {
         expect(slice).not.toContain('child');
       }
     }
+  });
+
+  it('исход часа сообщает, кто купил, а кто прошёл мимо', () => {
+    const s = toShopStage();
+    getStore(s, SID).cashBalance = 500_000;
+    stockUp(s, 200);
+
+    const { visits } = closeDay(s);
+    const outcomes = visits.flatMap((entry) => entry.visits).map((v) => v.outcome);
+
+    // A full shop: everyone gets what they wanted, and there are always a few who
+    // came in past their needs and left without buying anything.
+    expect(outcomes).toContain('served');
+    expect(outcomes).toContain('walked');
+    expect(outcomes).not.toContain('empty');
+    for (const kind of visits.flatMap((entry) => entry.visits).map((v) => v.kind)) {
+      expect(CUSTOMER_MIX.some((entry) => entry.kind === kind)).toBe(true);
+    }
+  });
+
+  it('пустые полки дают исход «empty», а не тихую потерю', () => {
+    const s = toShopStage();
+    getStore(s, SID).cashBalance = 500_000;
+    stockUp(s, 200);
+    emptyShelves(s);
+
+    const { visits } = closeDay(s);
+    const outcomes = visits.flatMap((entry) => entry.visits).map((v) => v.outcome);
+
+    expect(outcomes).toContain('empty');
+    expect(outcomes).not.toContain('served');
+    expect(outcomes).not.toContain('partial');
+  });
+
+  it('настройка проходимости масштабирует и поток людей, и толпу', () => {
+    const quiet = toShopStage();
+    quiet.meta.footfallScale = 0.5;
+    refreshCustomerBases(quiet);
+    const quietPlan = planDay(quiet, SID);
+
+    const busy = toShopStage();
+    busy.meta.footfallScale = 5;
+    refreshCustomerBases(busy);
+    const busyPlan = planDay(busy, SID);
+
+    expect(busyPlan.customers).toBeGreaterThan(quietPlan.customers * 5);
+    expect(busyPlan.crowd.length).toBe(busyPlan.customers);
+    expect(getStore(busy, SID).dailyCustomerBase).toBeGreaterThan(
+      getStore(quiet, SID).dailyCustomerBase * 5,
+    );
   });
 });
 
@@ -255,9 +322,9 @@ describe('штраф за продажу ребёнку (режим 18+)', () =>
     expect(fines[0].expenseCategory).toBe('fine');
   });
 
-  it('нанятый продавец полностью исключает штрафы за продажу детям', () => {
+  it('продавец со 100% проверкой документов не допускает штрафов за продажу детям', () => {
     const s = toShopStage(true);
-    applySetStaff(s, SID, 'seller', true);
+    seat(s, 'seller', 10);
     stockUp(s, 60);
 
     for (let day = 0; day < 60; day += 1) {
@@ -266,6 +333,21 @@ describe('штраф за продажу ребёнку (режим 18+)', () =>
     }
 
     expect(fineOperations(s)).toHaveLength(0);
+  });
+
+  it('продавец с рейтингом 1★ пропускает почти всё: штрафов больше, чем у отличника', () => {
+    const fineCount = (rating: number): number => {
+      const s = toShopStage(true);
+      seat(s, 'seller', rating);
+      stockUp(s, 60);
+      for (let day = 0; day < 60; day += 1) {
+        restockAdult(s, 50);
+        closeDay(s);
+      }
+      return fineOperations(s).length;
+    };
+
+    expect(fineCount(1)).toBeGreaterThan(fineCount(10));
   });
 
   it('без режима 18+ алкоголя и табака нет в ассортименте и штрафов не бывает', () => {
@@ -345,7 +427,7 @@ describe('сотрудники', () => {
       expect(info.available).toBe(false);
       expect(info.hired).toBe(false);
     }
-    expect(() => applySetStaff(s, SID, 'seller', true)).toThrow();
+    expect(() => applySetStaff(s, SID, 'seller', 'cheap')).toThrow();
   });
 
   it('на этапе магазина наём доступен, списывает разовый взнос и не повторяется', () => {
@@ -355,18 +437,48 @@ describe('сотрудники', () => {
 
     const cashBefore = store.cashBalance;
     expect(cashBefore).toBeGreaterThan(STAFF_CONFIG.seller.hireCost);
-    const op = applySetStaff(s, SID, 'seller', true);
+    const op = applySetStaff(s, SID, 'seller', 'normal');
 
     expect(op.status).toBe('posted');
     expect(op.cashDelta).toBe(-STAFF_CONFIG.seller.hireCost);
     expect(store.cashBalance).toBe(cashBefore - STAFF_CONFIG.seller.hireCost);
-    expect(store.staff.seller).toBe(true);
-    expect(() => applySetStaff(s, SID, 'seller', true)).toThrow();
+    expect(store.staff.seller).not.toBeNull();
+    expect(() => applySetStaff(s, SID, 'seller', 'top')).toThrow();
 
-    const fire = applySetStaff(s, SID, 'seller', false);
+    const fire = applySetStaff(s, SID, 'seller', null);
     expect(fire.status).toBe('posted');
     expect(fire.cashDelta).toBe(0);
-    expect(store.staff.seller).toBe(false);
+    expect(store.staff.seller).toBeNull();
+    expect(() => applySetStaff(s, SID, 'seller', null)).toThrow();
+  });
+
+  it('наниматель получает рейтинг из диапазона своего тарифа, и он не меняется', () => {
+    for (const tier of ['cheap', 'normal', 'top'] as StaffTier[]) {
+      const s = toShopStage();
+      const band = STAFF_TIERS[tier];
+      applySetStaff(s, SID, 'seller', tier);
+
+      const rating = getStore(s, SID).staff.seller!.rating;
+      expect(rating).toBeGreaterThanOrEqual(band.ratingMin);
+      expect(rating).toBeLessThanOrEqual(band.ratingMax);
+    }
+  });
+
+  it('дешёвый тариф дешевле в день, а дорогой — дороже: экономия видна в зарплате', () => {
+    const wageOf = (tier: StaffTier): number => {
+      const s = toShopStage();
+      applySetStaff(s, SID, 'seller', tier);
+      return staffWageOf(s, SID, 'seller');
+    };
+
+    const cheap = wageOf('cheap');
+    const normal = wageOf('normal');
+    const top = wageOf('top');
+
+    expect(cheap).toBe(Math.round(STAFF_CONFIG.seller.wage.shop * STAFF_TIERS.cheap.wageFactor));
+    expect(normal).toBe(STAFF_CONFIG.seller.wage.shop);
+    expect(top).toBeGreaterThan(normal);
+    expect(cheap).toBeLessThan(normal);
   });
 
   it('без денег нанять нельзя: операция отклоняется', () => {
@@ -375,19 +487,19 @@ describe('сотрудники', () => {
     leaveCash(s, 100);
     expect(store.cashBalance).toBe(100);
 
-    const op = applySetStaff(s, SID, 'buyer', true);
+    const op = applySetStaff(s, SID, 'buyer', 'normal');
 
     expect(op.status).toBe('rejected');
     expect(op.rejectionReason).toBe('insufficient_funds');
-    expect(store.staff.buyer).toBe(false);
+    expect(store.staff.buyer).toBeNull();
   });
 
-  it('зарплаты зависят от этапа и пишутся отдельным расходом', () => {
+  it('зарплаты зависят от этапа и тарифа и пишутся отдельным расходом', () => {
     const s = toShopStage();
     const store = getStore(s, SID);
 
-    applySetStaff(s, SID, 'seller', true);
-    applySetStaff(s, SID, 'buyer', true);
+    applySetStaff(s, SID, 'seller', 'normal');
+    applySetStaff(s, SID, 'buyer', 'normal');
 
     expect(staffWageOf(s, SID, 'seller')).toBe(STAFF_CONFIG.seller.wage.shop);
     expect(staffWageOf(s, SID, 'buyer')).toBe(STAFF_CONFIG.buyer.wage.shop);
@@ -411,7 +523,7 @@ describe('сотрудники', () => {
 
   it('зарплата списывается в конце дня и попадает в отчёт', () => {
     const s = toShopStage();
-    applySetStaff(s, SID, 'seller', true);
+    applySetStaff(s, SID, 'seller', 'normal');
 
     const { reports } = closeDay(s);
     const report = reports.find((r) => r.storeId === SID)!;
@@ -421,7 +533,7 @@ describe('сотрудники', () => {
 
   it('товаровед вечером докупает товар с остатком ниже двух дней спроса', () => {
     const s = toShopStage();
-    applySetStaff(s, SID, 'buyer', true);
+    applySetStaff(s, SID, 'buyer', 'normal');
 
     const store = getStore(s, SID);
     emptyShelves(s);
@@ -437,6 +549,38 @@ describe('сотрудники', () => {
     const restocked = s.storeProducts.filter((sp) => sp.stockQty > 0);
     expect(restocked.length).toBeGreaterThan(0);
     expect(store.cashBalance).toBeLessThan(cashBefore);
+  });
+
+  it('товаровед с рейтингом 1★ переплачивает, и переплата видна отдельной статьёй', () => {
+    const overpayOf = (rating: number): number => {
+      const s = toShopStage();
+      seat(s, 'buyer', rating);
+      emptyShelves(s);
+      runStaffRestock(s, SID);
+      return s.operations
+        .filter((op) => op.type === 'expense' && op.expenseCategory === 'overpay'
+          && op.status === 'posted')
+        .reduce((acc, op) => acc + op.amount, 0);
+    };
+
+    expect(overpayOf(1)).toBeGreaterThan(0);
+    expect(overpayOf(10)).toBe(0);
+  });
+
+  it('продавец с рейтингом 1★ присваивает товар, а рейтинг 10★ не ворует', () => {
+    const theftOf = (rating: number): number => {
+      const s = toShopStage();
+      seat(s, 'seller', rating);
+      stockUp(s, 60);
+      for (let day = 0; day < 10; day += 1) {
+        refillLow(s);
+        closeDay(s);
+      }
+      return staffTheftValue(s);
+    };
+
+    expect(theftOf(1)).toBeGreaterThan(0);
+    expect(theftOf(10)).toBe(0);
   });
 
   it('без товароведа runStaffRestock ничего не делает', () => {
@@ -511,6 +655,7 @@ describe('загрузка старых сохранений', () => {
     const legacy = structuredClone(s) as unknown as Record<string, unknown>;
     const legacyMeta = (legacy.meta as Record<string, unknown>);
     delete legacyMeta.underageCloseDays;
+    delete legacyMeta.footfallScale;
     const legacyStore = (legacy.stores as Record<string, unknown>[])[0];
     delete legacyStore.reputation;
     delete legacyStore.closedUntilDay;
@@ -520,8 +665,9 @@ describe('загрузка старых сохранений', () => {
     const restoredStore = getStore(restored, SID);
 
     expect(restored.meta.underageCloseDays).toBe(DEFAULT_UNDERAGE_CLOSE_DAYS);
+    expect(restored.meta.footfallScale).toBe(FOOTFALL_PER_UNIT);
     expect(restoredStore.reputation).toBe(REPUTATION.start);
-    expect(restoredStore.staff).toEqual({ seller: false, buyer: false });
+    expect(restoredStore.staff).toEqual({ seller: null, buyer: null });
     expect(restoredStore.closedUntilDay).toBeUndefined();
   });
 
@@ -536,6 +682,20 @@ describe('загрузка старых сохранений', () => {
 
     expect(store.reputation).toBe(REPUTATION.max);
     expect(store.closedUntilDay).toBeUndefined();
-    expect(store.staff).toEqual({ seller: false, buyer: false });
+    expect(store.staff).toEqual({ seller: null, buyer: null });
+  });
+
+  it('старое сохранение с флагом продавца превращается в обычного сотрудника', () => {
+    const s = toShopStage();
+    const store = getStore(s, SID);
+    (store as unknown as Record<string, unknown>).staff = { seller: true, buyer: false };
+
+    normalizeLoadedState(s);
+
+    const seller = store.staff.seller!;
+    expect(seller.rating).toBeGreaterThanOrEqual(STAFF_TIERS.normal.ratingMin);
+    expect(seller.rating).toBeLessThanOrEqual(STAFF_TIERS.normal.ratingMax);
+    expect(seller.tier).toBe('normal');
+    expect(store.staff.buyer).toBeNull();
   });
 });

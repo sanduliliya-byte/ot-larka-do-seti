@@ -116,10 +116,35 @@ const eventStats = computed(() => {
     </div>
 
     <div class="grid grid--4">
-      <MetricCard label="Правил" :value="`${used} / ${limit}`" :note="`лимит задан этапом «${store.stageConfig.label}»`" icon="chart" />
-      <MetricCard label="Готовы сработать" :value="String(store.readyRules.length)" :tone="store.readyRules.length > 0 ? 'good' : ''" icon="check" />
-      <MetricCard label="Событий всего" :value="num(eventStats.total)" :note="`закупок ${eventStats.ordered}`" icon="doc" />
-      <MetricCard label="Потрачено автозакупками" :value="money(eventStats.spent)" :note="`отклонено попыток: ${eventStats.rejected}`" tone="warn" icon="coin" />
+      <MetricCard
+        label="Правил"
+        :value="`${used} / ${limit}`"
+        :note="`лимит задан этапом «${store.stageConfig.label}»`"
+        icon="chart"
+        hint="Автоматизация — автозакупки по вашим правилам: «когда товара остаётся N штук, докупи до M». Сколько правил вы уже завели и сколько разрешено на этом этапе."
+      />
+      <MetricCard
+        label="Готовы сработать"
+        :value="String(store.readyRules.length)"
+        :tone="store.readyRules.length > 0 ? 'good' : ''"
+        icon="check"
+        hint="Правила, у которых остаток уже упал до порога и которым пора делать заказ. Нажмите «Проверить правила сейчас» — они сработают сразу."
+      />
+      <MetricCard
+        label="Событий всего"
+        :value="num(eventStats.total)"
+        :note="`закупок ${eventStats.ordered}`"
+        icon="doc"
+        hint="Сколько раз автоматизация пыталась сработать за игру: успешные заказы и отказы, например когда не хватило денег в кассе."
+      />
+      <MetricCard
+        label="Потрачено автозакупками"
+        :value="money(eventStats.spent)"
+        :note="`отклонено попыток: ${eventStats.rejected}`"
+        icon="coin"
+        tone="warn"
+        hint="Сколько денег ушло на автоматические закупки. Сравнивайте с выручкой: автозакупка съедает кассу, поэтому порог и паузу ставьте с запасом."
+      />
     </div>
 
     <div class="grid grid--2">

@@ -3,20 +3,27 @@
 
 import type {
   ExpenseCategory, GameState, Id, Money, Operation, OperationItem, OperationMeta,
-  OperationSource, OperationType, RejectionReason, StaffRole, StockChange, Store, StoreProduct,
+  OperationSource, OperationType, RejectionReason, StaffRole, StaffTier, StockChange, Store,
+  StoreProduct,
 } from './types.js';
 import {
   DEFAULT_UNDERAGE_CLOSE_DAYS,
+  FOOTFALL_PER_UNIT,
   LIQUIDATION_DISCOUNT,
   REPUTATION,
   SCHEMA_VERSION,
   STAFF_CONFIG,
+  STAFF_OVERPAY_PER_STAR,
+  STAFF_PERFECT_RATING,
+  STAFF_TIERS,
   STAGE_CONFIG,
   START_CASH,
   UNDERAGE_FINE,
   electricityCost,
   productSeed,
+  type StaffTierConfig,
 } from './schema.js';
+import { mulberry32, randInt } from './rng.js';
 import { findStoreProduct, fullCatalogue, getStore, getProduct, totalStockQty } from './selectors.js';
 import { refreshCustomerBases, syncDemandModels } from './demand.js';
 
@@ -159,7 +166,7 @@ export function createInitialState(adultContent = false): GameState {
     electricityPerUnit: cfg.electricityPerUnit,
     hasSecurity: false,
     reputation: REPUTATION.start,
-    staff: { seller: false, buyer: false },
+    staff: { seller: null, buyer: null },
   };
 
   const products = fullCatalogue();
@@ -205,6 +212,7 @@ export function createInitialState(adultContent = false): GameState {
       adultContent,
       goalStartNetWorth: START_CASH,
       underageCloseDays: DEFAULT_UNDERAGE_CLOSE_DAYS,
+      footfallScale: FOOTFALL_PER_UNIT,
     },
     stores: [store],
     products,
@@ -214,7 +222,6 @@ export function createInitialState(adultContent = false): GameState {
     automationEvents: [],
     demandModels: [],
     demandRecords: [],
-    batches: [],
     nextSequence: 1,
   };
 
@@ -260,7 +267,9 @@ export function applySupply(
   const source = options.source ?? 'player';
 
   const normalized = normalizeLines(lines);
-  if (normalized.length === 0) throw new Error('supply requires at least one line');
+  // A player-facing message: this one is reachable from the UI, unlike the
+  // invariant checks below, which only fire on a programming mistake.
+  if (normalized.length === 0) throw new Error('В закупке нет ни одной позиции');
 
   let totalCost = 0;
   const resolved: Array<{ productId: Id; quantity: number; unitCost: Money; name: string }> = [];
@@ -372,7 +381,7 @@ export function applySale(
   const allowPartial = options.allowPartial ?? false;
 
   const basket = normalizeLines(lines).filter((l) => l.quantity > 0);
-  if (basket.length === 0) throw new Error('sale requires at least one line');
+  if (basket.length === 0) throw new Error('В продаже нет ни одной позиции');
 
   const cashBefore = store.cashBalance;
 
@@ -538,7 +547,7 @@ export function applyLiquidation(
 ): Operation {
   const store = getStore(state, storeId);
   const basket = normalizeLines(lines).filter((l) => l.quantity > 0);
-  if (basket.length === 0) throw new Error('liquidation requires at least one line');
+  if (basket.length === 0) throw new Error('Распродавать нечего: на полках нет товара');
 
   const cashBefore = store.cashBalance;
 
@@ -903,10 +912,70 @@ export function applyUnderageFine(
 }
 
 /** Staff wage at the current stage, 0 when the role is not hired or not payable. */
+/**
+ * Rating of a new hire, drawn from the band. Seeded from the day and the seat, so
+ * the same hire in the same state always produces the same person, but two seats
+ * and two days produce different ones.
+ */
+function drawStaffRating(
+  state: GameState,
+  storeId: Id,
+  role: StaffRole,
+  band: StaffTierConfig,
+): number {
+  let hash = state.meta.currentGameDay * 2654435761;
+  for (const ch of storeId + role) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const rng = mulberry32(hash >>> 0);
+  return randInt(rng, band.ratingMin, band.ratingMax);
+}
+
+/**
+ * Daily wage of one seat: the stage rate times the hired band's factor. Derived, so
+ * upgrading the stage raises the whole payroll without re-hiring anybody.
+ */
 export function staffWageOf(state: GameState, storeId: Id, role: StaffRole): Money {
+  const member = getStore(state, storeId).staff[role];
+  if (!member) return 0;
+  return Math.round(STAFF_CONFIG[role].wage[state.meta.stage] * STAFF_TIERS[member.tier].wageFactor);
+}
+
+/**
+ * Money a supplier was overpaid for an order: the buyer's missing stars turn into
+ * a markup nobody checks the invoice for.
+ */
+export function staffOverpayOf(amount: Money, rating: number): Money {
+  if (rating >= STAFF_PERFECT_RATING || amount <= 0) return 0;
+  const rate = (STAFF_PERFECT_RATING - rating) * STAFF_OVERPAY_PER_STAR;
+  return Math.min(amount, Math.round(amount * rate));
+}
+
+/** Book the overpay as its own expense, so the player can see it in the ledger. */
+export function applyStaffOverpay(
+  state: GameState,
+  storeId: Id,
+  amount: Money,
+  note: string,
+): Operation | null {
   const store = getStore(state, storeId);
-  if (!store.staff[role]) return 0;
-  return STAFF_CONFIG[role].wage[state.meta.stage];
+  if (amount <= 0) return null;
+
+  const cashBefore = store.cashBalance;
+  store.cashBalance = cashBefore - amount;
+  assertMoney(store.cashBalance, 'overpay.cashAfter');
+
+  return record(state, {
+    storeId,
+    type: 'expense',
+    status: 'posted',
+    source: 'system',
+    cashBefore,
+    cashDelta: -amount,
+    cashAfter: store.cashBalance,
+    amount,
+    expenseCategory: 'overpay',
+    meta: { amount },
+    note,
+  });
 }
 
 /**
@@ -942,26 +1011,38 @@ export function applyStaffWage(state: GameState, storeId: Id, role: StaffRole): 
 }
 
 /** Hire or dismiss a staff member. Hiring costs a one-off fee, dismissal is free. */
+/**
+ * Hire or fire one role. `tier` picks the hiring band and only matters when hiring;
+ * passing `null` fires the person. The rating is drawn once, from the band, and then
+ * never changes — a cheap seller stays a cheap seller.
+ */
 export function applySetStaff(
   state: GameState,
   storeId: Id,
   role: StaffRole,
-  hired: boolean,
+  tier: StaffTier | null,
 ): Operation {
   const store = getStore(state, storeId);
   const cfg = STAFF_CONFIG[role];
+  const current = store.staff[role];
 
   if (state.meta.stage === 'kiosk') {
-    throw new Error('На этапе ларька всё делает сам хозяин — наём недоступен');
+    throw new Error('На этапе ларька всё делает сам хозяин — найм недоступен');
   }
-  if (store.staff[role] === hired) {
-    throw new Error(hired ? `«${cfg.label}» уже нанят` : `«${cfg.label}» не нанят`);
+  if (tier === null && current === null) {
+    throw new Error(`«${cfg.label}» не нанят`);
+  }
+  if (tier !== null && current !== null) {
+    throw new Error(`«${cfg.label}» уже нанят — сначала уволите`);
+  }
+  if (tier !== null && !STAFF_TIERS[tier]) {
+    throw new Error(`unknown staff tier: ${tier}`);
   }
 
-  const cost = hired ? cfg.hireCost : 0;
+  const cost = tier === null ? 0 : cfg.hireCost;
   const cashBefore = store.cashBalance;
 
-  if (hired && cashBefore < cost) {
+  if (tier !== null && cashBefore < cost) {
     return record(state, {
       storeId,
       type: 'expense',
@@ -978,10 +1059,19 @@ export function applySetStaff(
     });
   }
 
-  if (hired) {
-    store.cashBalance = cashBefore - cost;
+  if (tier !== null) store.cashBalance = cashBefore - cost;
+
+  let note: string;
+  if (tier === null) {
+    store.staff[role] = null;
+    note = `«${cfg.label}» уволен`;
+  } else {
+    const band = STAFF_TIERS[tier];
+    const rating = drawStaffRating(state, storeId, role, band);
+    store.staff[role] = { rating, tier, hiredOnDay: state.meta.currentGameDay };
+    note = `«${cfg.label}» (${band.label}, ${rating}★) нанят: ${cost} ₽ разово, `
+      + `зарплата ${staffWageOf(state, storeId, role)} ₽/день`;
   }
-  store.staff[role] = hired;
 
   return record(state, {
     storeId,
@@ -994,9 +1084,7 @@ export function applySetStaff(
     amount: cost,
     expenseCategory: 'wages',
     meta: { amount: cost, staff: role },
-    note: hired
-      ? `«${cfg.label}» нанят: ${cost} ₽ разово, зарплата ${cfg.wage[state.meta.stage]} ₽/день`
-      : `«${cfg.label}» уволен`,
+    note,
   });
 }
 
@@ -1016,6 +1104,7 @@ export function applyTheft(
   storeId: Id,
   lines: SaleLine[],
   rates: { baseRate: number; preventedRate: number },
+  options: { staff?: StaffRole; note?: string } = {},
 ): TheftOutcome | null {
   const store = getStore(state, storeId);
   const basket = normalizeLines(lines).filter((l) => l.quantity > 0);
@@ -1083,12 +1172,15 @@ export function applyTheft(
       units,
       baseRate: rates.baseRate,
       preventedRate: rates.preventedRate,
+      staff: options.staff,
     },
-    note: `Кража: ${units} ед. на ${lostValue} ₽${
-      rates.preventedRate > 0
-        ? ` (охрана предотвратила ${Math.round(rates.preventedRate * 100)}%)`
-        : ''
-    }`,
+    note:
+      options.note ??
+      `Кража: ${units} ед. на ${lostValue} ₽${
+        rates.preventedRate > 0
+          ? ` (охрана предотвратила ${Math.round(rates.preventedRate * 100)}%)`
+          : ''
+      }`,
   });
 
   return { operation, lostValue, units };

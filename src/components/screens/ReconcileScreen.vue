@@ -79,6 +79,7 @@ const allClean = computed(
         :note="`ожидалось ${money(result?.expectedWallet ?? 0)}`"
         :tone="(result?.walletDifference ?? 0) === 0 ? 'good' : 'bad'"
         icon="coin"
+        hint="Сверка денег: сколько касса обязана быть по всем операциям журнала и сколько денег реально в кассах. Расхождение означает ошибку в учёте."
       />
       <MetricCard
         label="Остатки в натуре"
@@ -86,6 +87,7 @@ const allClean = computed(
         :note="`позиций с расхождением: ${stockDiffs.length}`"
         :tone="stockDiffs.length === 0 ? 'good' : 'bad'"
         icon="box"
+        hint="Сверка количества: сколько единиц товара должно быть на полках по закупкам и продажам, и сколько лежит фактически."
       />
       <MetricCard
         label="Стоимость остатков"
@@ -93,6 +95,7 @@ const allClean = computed(
         :note="`позиций с расхождением: ${valueDiffs.length}`"
         :tone="valueDiffs.length === 0 ? 'good' : 'bad'"
         icon="doc"
+        hint="Сверка денег в товаре: сумма себестоимости по методу средней цены против того, что журнал записал как списание при продаже."
       />
       <MetricCard
         label="Кошелёк владельца"
@@ -100,6 +103,7 @@ const allClean = computed(
         :note="store.wallet.invariantHolds ? 'инвариант выполняется' : 'инвариант нарушен'"
         :tone="store.wallet.invariantHolds ? 'good' : 'bad'"
         icon="wallet"
+        hint="Личный кошелёк: снятые и внесённые деньги владельца. Проверка: кошелёк = начальный капитал + внесено − снято."
       />
     </div>
 

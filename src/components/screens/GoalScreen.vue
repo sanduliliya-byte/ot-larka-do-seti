@@ -110,6 +110,7 @@ function conditionProgress(met: boolean, percentValue?: number): number {
           note="чем меньше, тем лучше"
           tone="gold"
           icon="clock"
+          hint="На какой день забега вы набрали статус торговой сети и 1 000 000 ₽ активов. Это ваш рекорд: можно продолжать играть дальше."
         />
         <MetricCard
           label="Активы на финише"
@@ -117,12 +118,14 @@ function conditionProgress(met: boolean, percentValue?: number): number {
           :note="`цель ${money(goal.target)}`"
           tone="good"
           icon="coin"
+          hint="Чистые активы в момент победы: касса всех точек + товар по себестоимости + личный кошелёк."
         />
         <MetricCard
           label="Активы на старте"
           :value="money(result.startNetWorth)"
           note="зафиксировано при создании игры"
           icon="wallet"
+          hint="Сколько активов было в первый день. По разнице видно, насколько вырос бизнес за забеги."
         />
         <MetricCard
           v-if="growth"
@@ -131,6 +134,7 @@ function conditionProgress(met: boolean, percentValue?: number): number {
           :note="`+${decimal(growth.percent, 0)}% к старту`"
           tone="good"
           icon="trend"
+          hint="Насколько активы выросли с момента старта забега — и в рублях, и в процентах."
         />
       </div>
     </section>
@@ -233,12 +237,14 @@ function conditionProgress(met: boolean, percentValue?: number): number {
             :value="num(store.gameDay)"
             note="ограничений по дням нет"
             icon="clock"
+            hint="Какой по счёту игровой день вы сейчас проходите. Дедлайна нет: можно играть сколько угодно и гнаться за рекордом по дням."
           />
           <MetricCard
             label="Точек в сети"
             :value="String(store.state.stores.length)"
             :note="`этап: ${store.stageConfig.label}`"
             icon="store"
+            hint="Сколько магазинов у вас работает и на каком этапе бизнеса вы находитесь."
           />
           <MetricCard
             label="Выручка за всё время"
@@ -246,6 +252,7 @@ function conditionProgress(met: boolean, percentValue?: number): number {
             :note="`продаж: ${num(financeAll.salesCount)}`"
             tone="good"
             icon="chart"
+            hint="Все деньги, полученные от покупателей с первого дня. Себестоимость товара и расходы в эту цифру не вычитаются."
           />
           <MetricCard
             label="Потери от краж"
@@ -253,6 +260,7 @@ function conditionProgress(met: boolean, percentValue?: number): number {
             :note="`${num(theft.units)} ед. в ${num(theft.incidents)} случаях`"
             :tone="theft.lostValue > 0 ? 'warn' : ''"
             icon="theft"
+            hint="Товар, который унесли покупатели и ваши же продавцы. Охрана и аккуратный продавец снижают эти потери."
           />
         </div>
 

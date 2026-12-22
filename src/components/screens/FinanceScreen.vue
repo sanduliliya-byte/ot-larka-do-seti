@@ -81,6 +81,7 @@ const byStore = computed(() => summary.value?.byStore ?? []);
         :note="`продаж: ${num(summary.salesCount)} · маржа ${margin}%`"
         tone="good"
         icon="coin"
+        hint="Все деньги, которые покупатели заплатили за товар за период. Ещё не прибыль: из неё надо вычесть себестоимость проданного и расходы на содержание."
       />
       <MetricCard
         label="Валовая прибыль"
@@ -88,6 +89,7 @@ const byStore = computed(() => summary.value?.byStore ?? []);
         :note="`выручка − себестоимость ${money(summary.cogs)}`"
         :tone="summary.grossProfit >= 0 ? '' : 'bad'"
         icon="chart"
+        hint="Выручка минус закупочная стоимость проданного товара (себестоимость). Показывает, сколько приносит сама торговля до аренды, электричества и зарплат."
       />
       <MetricCard
         label="Операционные расходы"
@@ -95,6 +97,7 @@ const byStore = computed(() => summary.value?.byStore ?? []);
         :note="summary.expansionExpenses > 0 ? `включая расширение ${money(summary.expansionExpenses)}` : 'аренда, зарплата, прочее'"
         tone="warn"
         icon="doc"
+        hint="Всё, что точка тратит каждый день: аренда, электричество, зарплаты, охрана, штрафы и переплаты. Отдельно показаны разовые траты на расширение."
       />
       <MetricCard
         label="Чистая прибыль"
@@ -102,6 +105,7 @@ const byStore = computed(() => summary.value?.byStore ?? []);
         :note="`денежный поток ${money(summary.cashFlow)}`"
         :tone="summary.netProfit >= 0 ? 'good' : 'bad'"
         icon="trophy"
+        hint="Валовая прибыль минус все расходы периода. В отличие от денежного потока не учитывает закупку товара на склад: закупка — это обмен денег на товар, а не потеря."
       />
     </div>
 

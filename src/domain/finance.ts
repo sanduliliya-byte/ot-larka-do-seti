@@ -8,7 +8,7 @@ import type { ExpenseCategory, GameState, Id, Money } from './types.js';
 import { isLiquidation } from './selectors.js';
 
 export const OPERATING_CATEGORIES: ExpenseCategory[] = [
-  'rent', 'wages', 'utilities', 'marketing', 'maintenance', 'fine', 'other',
+  'rent', 'wages', 'utilities', 'marketing', 'maintenance', 'fine', 'overpay', 'other',
 ];
 
 export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
@@ -18,6 +18,7 @@ export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   marketing: 'Маркетинг',
   maintenance: 'Обслуживание',
   fine: 'Штрафы',
+  overpay: 'Переплаты',
   other: 'Прочее',
   expansion: 'Расширение',
 };

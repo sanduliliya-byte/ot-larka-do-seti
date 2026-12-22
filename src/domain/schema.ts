@@ -1,7 +1,9 @@
 // Numeric model of the game: catalogue, stage configuration, progression thresholds.
 // Balancing lives here so it can be tuned in one place. See SPEC.md sections 3 and 8.
 
-import type { BusinessStage, CustomerKind, Money, Product, StaffRole, StoreFormat } from './types.js';
+import type {
+  BusinessStage, CustomerKind, Money, Product, StaffRole, StaffTier, StoreFormat,
+} from './types.js';
 
 export const SCHEMA_VERSION = 2;
 export const START_CASH: Money = 30000;
@@ -11,6 +13,24 @@ export const AVG_BASKET_UNITS = 2.55;
 
 /** A game day is 24 in-game hours. */
 export const HOURS_PER_DAY = 24;
+
+/**
+ * How many people walk past the door for every unit of demand the shop carries.
+ *
+ * Demand decides how much can be sold; this decides how many people are on the
+ * street to buy it. Most of them buy, a few browse and leave empty-handed — which
+ * is why the number is deliberately above one basket per unit of demand.
+ *
+ * It is a starting point, not a law: the player can tune the footfall in the
+ * settings, and the chosen value travels in `GameMeta.footfallScale`.
+ */
+export const FOOTFALL_PER_UNIT = 1.8;
+
+/** The footfall multiplier the player may dial down to. */
+export const FOOTFALL_MIN = 0.5;
+
+/** ...and up to. */
+export const FOOTFALL_MAX = 5;
 
 /**
  * Relative footfall per hour of the day. Values are weights, not counts: they are
@@ -412,17 +432,73 @@ export const STAFF_CONFIG: Record<StaffRole, StaffConfigEntry> = {
   seller: {
     role: 'seller',
     label: 'Продавец',
-    description: 'Проверяет возраст покупателей и не даёт штрафовать магазин за продажу детям. Поднимает настроение покупателей.',
+    description:
+      'Стоит за прилавком: смотрит документы, если ребёнок просит взрослый товар, и '
+      + 'поднимает настроение покупателей. Насколько часто проверяет — зависит от рейтинга.',
     hireCost: 2000,
     wage: { kiosk: 0, shop: 250, supermarket: 500, chain: 900 },
   },
   buyer: {
     role: 'buyer',
     label: 'Товаровед',
-    description: 'Каждый вечер сам докупает товары, которых на полках меньше двух дней спроса.',
+    description:
+      'Каждый вечер сам докупает товары, которых на полках меньше двух дней спроса. '
+      + 'Невнимательный берёт у поставщика дороже, чем нужно.',
     hireCost: 3000,
     wage: { kiosk: 0, shop: 300, supermarket: 600, chain: 1000 },
   },
 };
 
 export const STAFF_ROLES: StaffRole[] = ['seller', 'buyer'];
+
+export interface StaffTierConfig {
+  key: StaffTier;
+  label: string;
+  /** Multiplier on the stage wage rate. */
+  wageFactor: number;
+  /** Rating range the candidate is drawn from. */
+  ratingMin: number;
+  ratingMax: number;
+  hint: string;
+}
+
+/**
+ * Three hiring bands. Paying less buys a person who checks ages less often, pockets
+ * more stock and overpays the supplier more, which is exactly the trade-off the
+ * player has to weigh against the wage bill.
+ */
+export const STAFF_TIERS: Record<StaffTier, StaffTierConfig> = {
+  cheap: {
+    key: 'cheap',
+    label: 'Эконом',
+    wageFactor: 0.6,
+    ratingMin: 1,
+    ratingMax: 4,
+    hint: 'Дёшево, но редко проверяет возраст, присваивает товар и переплачивает за закупку.',
+  },
+  normal: {
+    key: 'normal',
+    label: 'Обычный',
+    wageFactor: 1,
+    ratingMin: 4,
+    ratingMax: 7,
+    hint: 'Обычная зарплата и обычная аккуратность: потери есть, но небольшие.',
+  },
+  top: {
+    key: 'top',
+    label: 'Профи',
+    wageFactor: 1.7,
+    ratingMin: 7,
+    ratingMax: 10,
+    hint: 'Дорого, зато всегда проверяет документы, не ворует и не переплачивает.',
+  },
+};
+
+export const STAFF_TIER_ORDER: StaffTier[] = ['cheap', 'normal', 'top'];
+
+/** Share of the daily stock a seller walks off with, per missing star. */
+export const STAFF_THEFT_PER_STAR = 0.004;
+/** Share of an order a buyer overpays the supplier, per missing star. */
+export const STAFF_OVERPAY_PER_STAR = 0.004;
+/** Rating at and above which the seller never lets a fine through. */
+export const STAFF_PERFECT_RATING = 10;

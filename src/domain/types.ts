@@ -17,6 +17,22 @@ export type OperationSource = 'player' | 'automation' | 'simulation' | 'system';
  */
 export type CustomerKind = 'man' | 'woman' | 'child' | 'senior' | 'homeless' | 'drunk';
 
+/**
+ * How one visit ended, for the face floating over the shopper in the scene.
+ *
+ *   walked  — came in, wanted nothing (or the shelves were already cleared)
+ *   empty   — wanted to buy, but the shelves had none of it: sad
+ *   partial — bought something, but not everything on the list: neutral
+ *   served  — got the whole basket: happy
+ */
+export type CustomerOutcome = 'walked' | 'empty' | 'partial' | 'served';
+
+/** One visit of one hour: who came and how it ended. */
+export interface CustomerVisit {
+  kind: CustomerKind;
+  outcome: CustomerOutcome;
+}
+
 /** Paid staff, hireable from the shop stage up. A kiosk is run by its owner alone. */
 export type StaffRole = 'seller' | 'buyer';
 
@@ -45,6 +61,8 @@ export type ExpenseCategory =
   | 'marketing'
   | 'maintenance'
   | 'fine'
+  /** Paid on top of the supplier price because the buyer was careless. */
+  | 'overpay'
   | 'other'
   | 'expansion';
 
@@ -72,6 +90,8 @@ export interface OperationMetaMap {
     baseRate: number;
     /** Share removed by the guard, 0 when none is hired. */
     preventedRate: number;
+    /** Set when the goods walked out with a member of staff instead of a visitor. */
+    staff?: StaffRole;
   };
   player_deposit: { amount: Money };
   cash_transfer_out: { amount: Money };
@@ -128,9 +148,29 @@ export interface Store {
   staff: StoreStaff;
 }
 
+/**
+ * Hiring band. A cheaper candidate is cheaper per day and, being cheaper, is also
+ * less careful: the rating they arrive with is lower, and the rating is what
+ * decides how often they check a child's age, how much they pocket, and how much
+ * they overpay a supplier for.
+ */
+export type StaffTier = 'cheap' | 'normal' | 'top';
+
+/**
+ * A hired person. `null` in `StoreStaff` means the seat is empty. The wage is not
+ * stored: it is the current stage rate times the band factor, so moving up a stage
+ * raises everyone's pay without having to re-hire anybody.
+ */
+export interface StaffMember {
+  /** Honesty and skill, 1..10 stars, drawn from the hired tier on the hire day. */
+  rating: number;
+  tier: StaffTier;
+  hiredOnDay: number;
+}
+
 export interface StoreStaff {
-  seller: boolean;
-  buyer: boolean;
+  seller: StaffMember | null;
+  buyer: StaffMember | null;
 }
 
 export interface StoreProduct {
@@ -263,18 +303,6 @@ export interface DemandRecord {
   lostQty: number;
 }
 
-export interface SimulationBatch {
-  id: Id;
-  startedAt: string;
-  finishedAt?: string;
-  startGameDay: number;
-  requestedDays: number;
-  completedDays: number;
-  createdOperationsCount: number;
-  status: 'running' | 'completed' | 'partial' | 'failed';
-  seed: number;
-}
-
 export interface GameMeta {
   id: 'main';
   schemaVersion: number;
@@ -298,6 +326,12 @@ export interface GameMeta {
    * Copied from the settings when the run starts and whenever they change.
    */
   underageCloseDays: number;
+  /**
+   * How many people walk past the door per unit of demand. A player-facing knob,
+   * copied from the settings the same way `underageCloseDays` is; it lives in the
+   * save so a loaded run keeps the crowd size the player chose.
+   */
+  footfallScale: number;
   /** Set once, when the goal is met. The game keeps running after that. */
   goalResult?: SeasonResult;
 }
@@ -322,6 +356,5 @@ export interface GameState {
   automationEvents: AutomationEvent[];
   demandModels: DemandModel[];
   demandRecords: DemandRecord[];
-  batches: SimulationBatch[];
   nextSequence: number;
 }

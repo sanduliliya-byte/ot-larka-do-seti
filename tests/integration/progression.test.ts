@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createInitialState, applySupply } from '../../src/domain/economy.js';
 import { checkProgression, cumulativeRevenue, performOpening, performUpgrade, postedSalesCount } from '../../src/domain/progression.js';
 import { expectedDailyDemand } from '../../src/domain/demand.js';
-import { closeDay, runSimulation } from '../../src/domain/simulation.js';
+import { closeDay, type DayReport } from '../../src/domain/simulation.js';
 import { reconcile } from '../../src/domain/reconcile.js';
 import { validateState } from '../../src/domain/validate.js';
 import { getStore, totalCash, inventoryValue, assortmentCatalogue } from '../../src/domain/selectors.js';
@@ -10,6 +10,19 @@ import { goalStatus, judgeGoal, netWorth } from '../../src/domain/goal.js';
 import { applyWithdraw } from '../../src/domain/economy.js';
 import { GOAL_NET_WORTH, STAGE_CONFIG, START_CASH } from '../../src/domain/schema.js';
 import type { GameState } from '../../src/domain/types.js';
+
+/** Close `days` days in a row and keep every day report, the way the UI used to. */
+function runDays(state: GameState, days: number): DayReport[] {
+  const reports: DayReport[] = [];
+  for (let i = 0; i < days; i += 1) {
+    reports.push(...closeDay(state).reports);
+  }
+  return reports;
+}
+
+function sum(reports: DayReport[], pick: (r: DayReport) => number): number {
+  return reports.reduce((acc, r) => acc + pick(r), 0);
+}
 
 /**
  * A reasonable player: top up every product to three days of expected demand,
@@ -242,28 +255,25 @@ describe('переходы между этапами', () => {
   });
 });
 
-describe('симуляция большого потока операций', () => {
-  it('генерирует большой поток операций за несколько дней и всё сходится', () => {
+describe('Поток операций за несколько дней', () => {
+  it('генерирует большой поток операций и всё сходится', () => {
     const s = createInitialState();
     // Stock the shelves first so customers can actually buy.
     for (const sp of s.storeProducts) {
       applySupply(s, 'store-1', [{ productId: sp.productId, quantity: 400 }]);
     }
 
-    const result = runSimulation(s, { days: 10, seed: 99 });
+    const reports = runDays(s, 10);
 
-    expect(result.batch.status).toBe('completed');
-    expect(result.batch.completedDays).toBe(10);
-    expect(result.days).toHaveLength(10);
+    expect(reports).toHaveLength(10);
     // Each customer visit is its own operation, so the journal grows fast.
-    expect(result.operationsCreated).toBeGreaterThan(100);
     expect(s.operations.length).toBeGreaterThan(100);
-    expect(result.customers).toBeGreaterThan(50);
+    expect(sum(reports, (r) => r.customers)).toBeGreaterThan(50);
     expect(validateState(s).valid).toBe(true);
     expect(reconcile(s).allZero).toBe(true);
   });
 
-  it('одинаковые state + seed дают воспроизводимый результат', () => {
+  it('одинаковое состояние и seed дают воспроизводимый результат', () => {
     const build = () => {
       const s = createInitialState();
       for (const sp of s.storeProducts) {
@@ -272,24 +282,12 @@ describe('симуляция большого потока операций', ()
       return s;
     };
 
-    const a = build();
-    const b = build();
-    const ra = runSimulation(a, { days: 5, seed: 1234 });
-    const rb = runSimulation(b, { days: 5, seed: 1234 });
+    const a = runDays(build(), 5);
+    const b = runDays(build(), 5);
 
-    expect(ra.revenue).toBe(rb.revenue);
-    expect(ra.unitsSold).toBe(rb.unitsSold);
-    expect(ra.operationsCreated).toBe(rb.operationsCreated);
-  });
-
-  it('seed ротируется, поэтому следующий запуск отличается', () => {
-    const s = createInitialState();
-    for (const sp of s.storeProducts) {
-      applySupply(s, 'store-1', [{ productId: sp.productId, quantity: 200 }]);
-    }
-    const seedAfterFirst = s.meta.simulationSeed;
-    runSimulation(s, { days: 3, seed: 555 });
-    expect(s.meta.simulationSeed).not.toBe(seedAfterFirst);
+    expect(sum(a, (r) => r.revenue)).toBe(sum(b, (r) => r.revenue));
+    expect(sum(a, (r) => r.unitsSold)).toBe(sum(b, (r) => r.unitsSold));
+    expect(a.length).toBe(b.length);
   });
 
   it('приостановленный магазин не продаёт, не платит opex и не копит долг', () => {

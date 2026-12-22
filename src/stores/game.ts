@@ -12,24 +12,26 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type {
-  AutomationEvent, AutomationRule, CustomerKind, GameState, Id, Money, Operation,
-  SimulationBatch, StaffRole,
+  AutomationEvent, AutomationRule, CustomerKind, CustomerVisit, GameState, Id, Money,
+  Operation, StaffRole, StaffTier,
 } from '../domain/types.js';
 import type { DayReport } from '../domain/simulation.js';
 import {
   createInitialState, applySupply, applyWithdraw, applyPlayerDeposit,
   applyLiquidation, applySetSecurity, applySetStaff,
 } from '../domain/economy.js';
-import { canHireStaff, staffDailyWages, staffInfo } from '../domain/staff.js';
+import {
+  canHireStaff, staffDailyWages, staffInfo, staffTierOptions, type StaffTierOption,
+} from '../domain/staff.js';
 import { trafficFactorOf } from '../domain/demand.js';
 import { checkProgression, performOpening, performUpgrade } from '../domain/progression.js';
 import {
-  closeDay, forecastDay, hourTrafficProfile, planDay, runSimulation, runStoreHour,
-  summarizeRun, type DayPlan,
+  closeDay, forecastDay, hourTrafficProfile, planDay, runStoreHour, type DayPlan,
 } from '../domain/simulation.js';
 import { goalDescription, goalStatus, judgeGoal, netWorth } from '../domain/goal.js';
 import {
-  adaptationSummary, expectedDailyDemand, resetAdaptationFor, resetAllAdaptation,
+  adaptationSummary, expectedDailyDemand, refreshCustomerBases, resetAdaptationFor,
+  resetAllAdaptation,
 } from '../domain/demand.js';
 import {
   createRule, deleteRule, dueRules, evaluateRule, runAutomation, updateRule,
@@ -75,7 +77,6 @@ export const useGameStore = defineStore('game', () => {
   const appScreen = ref<AppScreen>('menu');
   const activeScreen = ref<ScreenId>('dashboard');
   const selectedStoreId = ref<Id | null>(null);
-  const simulationDays = ref(7);
 
   /** True when a save exists, so the menu can offer "Продолжить". */
   const hasSave = ref(false);
@@ -118,8 +119,12 @@ export const useGameStore = defineStore('game', () => {
     const settings = useSettingsStore();
     state.value = createInitialState(adultContent);
     state.value.meta.underageCloseDays = settings.underageCloseDays;
+    state.value.meta.footfallScale = settings.trafficScale;
+    // A fresh seed per run, so two runs do not play out the same day by day.
+    state.value.meta.simulationSeed = randomSeed();
     selectedStoreId.value = state.value.stores[0]?.id ?? null;
     planCache = null;
+    lastVisits.value = null;
     lastReport.value = null;
     appScreen.value = 'game';
     activeScreen.value = 'dashboard';
@@ -140,9 +145,14 @@ export const useGameStore = defineStore('game', () => {
       pushToast('Сохранение не найдено', 'warning');
       return false;
     }
+    const settings = useSettingsStore();
     state.value = normalizeLoadedState(saved);
+    // The street setting belongs to the browser, so a loaded run follows it.
+    state.value.meta.footfallScale = settings.trafficScale;
+    refreshCustomerBases(state.value);
     selectedStoreId.value = state.value.stores[0]?.id ?? null;
     planCache = null;
+    lastVisits.value = null;
     appScreen.value = 'game';
     activeScreen.value = 'dashboard';
     pushToast(`Продолжаем с дня ${state.value.meta.currentGameDay}`, 'info');
@@ -320,10 +330,37 @@ export const useGameStore = defineStore('game', () => {
     return plan.crowd.slice(offset, offset + count);
   });
 
-  /** Staff at the selected store, with wages at the current stage. */
+  /**
+   * Visitors of the last hour that has already traded, with how each visit ended.
+   * The scene draws these, so every shopper carries the face of their real outcome:
+   * bought everything, bought part of it, found nothing, or just walked past.
+   */
+  const lastVisits = ref<{
+    storeId: Id;
+    day: number;
+    hour: number;
+    visits: CustomerVisit[];
+  } | null>(null);
+
+  /** The last hour's visitors, but only for the store that is on screen now. */
+  const hourVisits = computed<CustomerVisit[] | null>(() => {
+    const data = lastVisits.value;
+    const target = currentStore.value;
+    if (!data || !target || data.storeId !== target.id) return null;
+    return data.visits;
+  });
+
+  /** Staff at the selected store, with ratings and the wages they actually cost. */
   const staffList = computed(() =>
     currentStore.value ? staffInfo(state.value, currentStore.value.id) : [],
-  );  const staffWages = computed(() =>
+  );
+
+  /** Hiring bands for the dialog, per role. */
+  function tierOptions(role: StaffRole): StaffTierOption[] {
+    return staffTierOptions(state.value, role);
+  }
+
+  const staffWages = computed(() =>
     currentStore.value ? staffDailyWages(state.value, currentStore.value.id) : 0,
   );
   const hiringAvailable = computed(() => canHireStaff(state.value));
@@ -387,10 +424,6 @@ export const useGameStore = defineStore('game', () => {
     return evaluateRule(state.value, rule);
   }
 
-  function batches(): SimulationBatch[] {
-    return state.value.batches.slice().reverse();
-  }
-
   // --- the clock ---
 
   function ensurePlans(): Map<Id, DayPlan> {
@@ -428,6 +461,14 @@ export const useGameStore = defineStore('game', () => {
       const plan = plans.get(store.id);
       if (!plan) continue;
       const result = runStoreHour(state.value, store.id, hour, plan, sold);
+      if (store.id === currentStore.value?.id && result.visits.length > 0) {
+        lastVisits.value = {
+          storeId: store.id,
+          day: state.value.meta.currentGameDay,
+          hour,
+          visits: result.visits,
+        };
+      }
       revenue += result.revenue;
       theftValue += result.theftValue;
       if (result.closedByFine) {
@@ -468,8 +509,23 @@ export const useGameStore = defineStore('game', () => {
     lastError.value = null;
     try {
       const startHour = fromHour ?? state.value.meta.currentHour;
-      const { reports } = closeDay(state.value, { fromHour: startHour });
+      const dayBefore = state.value.meta.currentGameDay;
+      const { reports, visits } = closeDay(state.value, { fromHour: startHour });
       clearPlanCache();
+
+      // Remember the visitors of the last traded hour, so the scene keeps showing
+      // real faces instead of an empty street once the day is closed.
+      const target = currentStore.value;
+      const mine = visits.filter((entry) => entry.storeId === target?.id);
+      const lastHour = mine[mine.length - 1];
+      if (lastHour) {
+        lastVisits.value = {
+          storeId: lastHour.storeId,
+          day: dayBefore,
+          hour: lastHour.hour,
+          visits: lastHour.visits,
+        };
+      }
 
       const total = reports.reduce(
         (acc, r) =>
@@ -612,46 +668,16 @@ export const useGameStore = defineStore('game', () => {
     );
   }
 
-  /** Hire or dismiss a staff member at the selected store. */
-  async function setStaff(role: StaffRole, hired: boolean): Promise<boolean> {
+  /** Hire (with a band) or dismiss a staff member at the selected store. */
+  async function setStaff(role: StaffRole, tier: StaffTier | null): Promise<boolean> {
     const store = currentStore.value;
     if (!store) return false;
     return act('', () => {
-      const op = applySetStaff(state.value, store.id, role, hired);
+      const op = applySetStaff(state.value, store.id, role, tier);
       if (op.status === 'rejected') throw new Error(op.note ?? 'Наём отклонён');
-      pushToast(op.note ?? (hired ? 'Сотрудник нанят' : 'Сотрудник уволен'), 'success');
+      pushToast(op.note ?? (tier ? 'Сотрудник нанят' : 'Сотрудник уволен'), 'success');
       return op;
     });
-  }
-
-  async function simulate(days: number): Promise<ReturnType<typeof summarizeRun> | null> {
-    lastError.value = null;
-    try {
-      pauseClock();
-      const seed = randomSeed();
-      const result = runSimulation(state.value, { days, seed });
-      clearPlanCache();
-      await commit();
-      const summary = summarizeRun(result);
-      pushToast(
-        `Смоделировано ${summary.days} дн., ${summary.operations} операций, выручка ${summary.revenue} ₽`,
-        'success',
-      );
-      if (summary.theftValue > 0) {
-        pushToast(`Кражи за период: ${summary.theftValue} ₽`, 'warning');
-      }
-      const verdict = judgeGoal(state.value);
-      if (verdict) {
-        pushToast(verdict.message, verdict.outcome === 'win' ? 'success' : 'error');
-      }
-      return summary;
-    } catch (error) {
-      lastError.value = error instanceof Error ? error.message : 'Ошибка симуляции';
-      pushToast(lastError.value, 'error');
-      return null;
-    } finally {
-      syncClock();
-    }
   }
 
   async function addRule(input: {
@@ -751,10 +777,24 @@ export const useGameStore = defineStore('game', () => {
     },
   );
 
+  // The footfall knob changes how many people walk in, so the crowd size has to be
+  // recomputed right away — otherwise the scene keeps showing the old street until
+  // the day closes.
+  watch(
+    () => settings.trafficScale,
+    (scale) => {
+      if (state.value.meta.footfallScale === scale) return;
+      state.value.meta.footfallScale = scale;
+      refreshCustomerBases(state.value);
+      planCache = null;
+      void commit();
+    },
+  );
+
   return {
     // state
     state, ready, lastError, toasts, saveStatus,
-    appScreen, activeScreen, selectedStoreId, simulationDays,
+    appScreen, activeScreen, selectedStoreId,
     hasSave, lastReport,
     // projections
     currentStore, stage, stageConfig, stageIndex, gameDay, gameHour,
@@ -762,14 +802,13 @@ export const useGameStore = defineStore('game', () => {
     wallet, progression, forecast, validation, reconciliation,
     financeToday, financeAll, financeRange, series, adaptation, readyRules, ruleLimit,
     catalogue, lockedCatalogue, traffic, theftInfo, soldToday, goal, goalText,
-    reputationInfo, hourCrowd, staffList, staffWages, hiringAvailable,
+    reputationInfo, hourCrowd, hourVisits, staffList, tierOptions, staffWages, hiringAvailable,
     // methods
     init, commit, assortment, storeOperations, storeAllOperations,
-    automationEvents, rulesFor, ruleEvaluation, batches,
+    automationEvents, rulesFor, ruleEvaluation,
     supply, supplyMany, liquidate, withdraw, deposit,
     nextDay, closeCurrentDay, tickHour, syncClock, pauseClock, clockRunning,
     newGame, continueGame, openMenu, openMenuScreen, enterGame, setSecurity, setStaff,
-    simulate,
     addRule, patchRule, removeRule, runRulesNow,
     upgradeStage, openBranch,
     resetAdaptation, resetAllAdaptationAction, resetGame,

@@ -9,7 +9,10 @@
 import { computed } from 'vue';
 import { useGameStore } from '../../stores/game';
 import { money } from '../../utils/format';
-import { buildingSvg, iconSvg, personSvg } from '../../assets/art.js';
+import {
+  buildingSvg, coinSvg, faceSvg, iconSvg, personSvg, type CustomerPerson,
+} from '../../assets/art.js';
+import type { CustomerOutcome } from '../../domain/types.js';
 import ProductIcon from '../ui/ProductIcon.vue';
 
 const store = useGameStore();
@@ -52,33 +55,69 @@ const closedByFine = computed(
 );
 
 /**
- * Shoppers on screen. Their kinds are the actual people the plan sends in this hour
- * (see hourCrowd), so a child or a drunk on the street is the one about to buy.
+ * Shoppers on screen.
+ *
+ * Once an hour has traded the scene draws the people who actually walked in during
+ * it, each with the outcome of their visit: bought everything, bought part of it,
+ * found the shelves empty, or came in and bought nothing. Before the first hour of
+ * the day runs there is nothing to report yet, so the plan's crowd is drawn instead.
+ *
  * Capped so a large crowd stays readable; each walker gets its own pace.
  */
 const customers = computed(() => {
   if (!currentStore.value || closed.value) return [];
-  const crowd = store.hourCrowd;
+
+  const played = store.hourVisits;
+  const crowd: Array<{ kind: CustomerPerson; outcome: CustomerOutcome | null }> = played
+    ? played.map((visit) => ({ kind: visit.kind as CustomerPerson, outcome: visit.outcome }))
+    : store.hourCrowd.map((kind) => ({ kind: kind as CustomerPerson, outcome: null }));
 
   if (crowd.length === 0) {
     // Quiet hour: nothing to draw, the placeholder text explains why.
     return [];
   }
 
-  const cap = 8;
+  const cap = 12;
   const step = Math.max(1, Math.ceil(crowd.length / cap));
   const picked = crowd.filter((_, i) => i % step === 0).slice(0, cap);
 
-  return picked.map((kind, i) => ({
+  return picked.map((person, i) => ({
     id: i,
-    kind,
+    kind: person.kind,
+    outcome: person.outcome,
     delay: (i * 0.8) % 6,
     duration: 6 + (i % 3),
   }));
 });
 
 /** How many of this hour's shoppers the street is not showing. */
-const hiddenCustomers = computed(() => Math.max(0, store.hourCrowd.length - customers.value.length));
+const hiddenCustomers = computed(() => {
+  const played = store.hourVisits;
+  const total = played ? played.length : store.hourCrowd.length;
+  return Math.max(0, total - customers.value.length);
+});
+
+/** What the caption under the street should say about the crowd being drawn. */
+const crowdCaption = computed(() => {
+  const played = store.hourVisits;
+  if (!played) return 'покупатели этого часа';
+  const hour = String(store.gameHour === 0 ? 23 : store.gameHour - 1).padStart(2, '0');
+  return `прошли за час ${hour}:00`;
+});
+
+/** The face a shopper carries: only those who asked for something get one. */
+function moodOf(outcome: CustomerOutcome | null): 'served' | 'partial' | 'empty' | null {
+  if (outcome === 'served' || outcome === 'partial' || outcome === 'empty') return outcome;
+  return null;
+}
+
+/** Hover text for the bubble over a shopper's head. */
+function bubbleHint(outcome: CustomerOutcome | null): string {
+  if (outcome === 'served') return 'Купил всё, за чем пришёл — доволен';
+  if (outcome === 'partial') return 'Купил не всё: части товара не хватило — так себе';
+  if (outcome === 'empty') return 'Пришёл за покупкой, но товара не было — ушёл ни с чем';
+  return 'Пришёл, но ничего покупать не стал';
+}
 
 const clock = computed(() => `${String(store.gameHour).padStart(2, '0')}:00`);
 
@@ -105,7 +144,10 @@ const dayPart = computed(() => {
           <strong :class="fillPercent < 25 ? 'bad' : fillPercent < 55 ? 'warn' : 'good'">
             {{ fillPercent }}%
           </strong>
-          · покупателей в день ≈ {{ currentStore.dailyCustomerBase }}
+          <span
+            class="has-hint"
+            :title="`Столько людей проходит мимо магазина за день. Зависит от спроса на товары, этапа и репутации: при пустых полках репутация падает и поток убывает.`"
+          >покупателей в день ≈ {{ currentStore.dailyCustomerBase }}</span>
           <span
             class="scene__rep has-hint"
             :class="store.reputationInfo.value >= 70 ? 'good' : store.reputationInfo.value >= 40 ? 'warn' : 'bad'"
@@ -131,7 +173,7 @@ const dayPart = computed(() => {
         <span
           v-if="currentStore.staff.seller"
           class="pill pill--good"
-          title="Продавец проверяет возраст: продажа детям исключена"
+          :title="`Продавец ${currentStore.staff.seller.rating}★: документы у ребёнка проверяет с шансом ${currentStore.staff.seller.rating * 10}%`"
         >
           Продавец
         </span>
@@ -171,11 +213,20 @@ const dayPart = computed(() => {
           v-for="customer in customers"
           :key="customer.id"
           class="customer"
-          :class="`customer--${customer.kind}`"
+          :class="[`customer--${customer.kind}`, { 'has-bubble': moodOf(customer.outcome) !== null }]"
           :style="{ animationDelay: customer.delay + 's', animationDuration: customer.duration + 's' }"
-          v-html="personSvg(customer.kind)"
-          aria-hidden="true"
-        />
+        >
+          <span
+            v-if="moodOf(customer.outcome)"
+            class="customer__bubble"
+            :class="{ 'is-paid': customer.outcome === 'served' || customer.outcome === 'partial' }"
+            :title="bubbleHint(customer.outcome)"
+          >
+            <span v-if="customer.outcome === 'served' || customer.outcome === 'partial'" class="customer__coin" v-html="coinSvg()" />
+            <span class="customer__face" v-html="faceSvg(moodOf(customer.outcome) ?? 'served')" />
+          </span>
+          <span class="customer__body" v-html="personSvg(customer.kind)" aria-hidden="true" />
+        </div>
 
         <span v-if="hiddenCustomers > 0 && !closed" class="street__more has-hint" :title="`Ещё ${hiddenCustomers} покупателей в этот час`">
           +{{ hiddenCustomers }}
@@ -234,6 +285,24 @@ const dayPart = computed(() => {
       <span class="legend"><i class="legend__swatch is-good"></i> полка в норме</span>
       <span class="legend"><i class="legend__swatch is-warn"></i> остаток на исходе</span>
       <span class="legend"><i class="legend__swatch is-bad"></i> полка пуста — потери спроса</span>
+    </div>
+    <div class="scene__legend scene__legend--moods">
+      <span class="faint">{{ crowdCaption }}:</span>
+      <span class="legend" :title="bubbleHint('served')">
+        <span class="legend__face" v-html="faceSvg('served')" aria-hidden="true" />
+        купил всё — доволен
+      </span>
+      <span class="legend" :title="bubbleHint('partial')">
+        <span class="legend__face" v-html="faceSvg('partial')" aria-hidden="true" />
+        купил не всё
+      </span>
+      <span class="legend" :title="bubbleHint('empty')">
+        <span class="legend__face" v-html="faceSvg('empty')" aria-hidden="true" />
+        товара не хватило
+      </span>
+      <span class="legend" :title="bubbleHint('walked')">
+        без значка — прошёл мимо
+      </span>
     </div>
   </section>
 </template>
@@ -306,7 +375,7 @@ const dayPart = computed(() => {
 
 .street {
   position: relative;
-  height: 62px;
+  height: 78px;
   background: linear-gradient(180deg, #343d52 0%, #2b3345 100%);
   border-top: 2px dashed rgba(255, 255, 255, 0.08);
   display: flex;
@@ -318,6 +387,7 @@ const dayPart = computed(() => {
 }
 
 .customer {
+  position: relative;
   width: 22px;
   flex: none;
   line-height: 0;
@@ -325,9 +395,58 @@ const dayPart = computed(() => {
   will-change: transform;
 }
 
-.customer :deep(svg) {
+.customer__body {
+  display: block;
+}
+
+.customer__body :deep(svg) {
   width: 100%;
   height: auto;
+}
+
+/*
+ * The bubble floats above the walker and does not inherit the figure's width.
+ * It carries its own dark plate with a tail: on a bright facade a bare 18px face
+ * disappears, a plate keeps the mood readable at any hour.
+ */
+.customer__bubble {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  background: rgba(15, 20, 32, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+}
+
+.customer__bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: rgba(15, 20, 32, 0.74);
+}
+
+.customer__coin,
+.customer__face {
+  display: block;
+  width: 18px;
+  height: 18px;
+  line-height: 0;
+}
+
+.customer__coin :deep(svg),
+.customer__face :deep(svg) {
+  width: 100%;
+  height: 100%;
 }
 
 @keyframes walk {
@@ -445,6 +564,18 @@ const dayPart = computed(() => {
 .legend__swatch.is-good { background: var(--good); }
 .legend__swatch.is-warn { background: var(--warn); }
 .legend__swatch.is-bad { background: var(--bad); }
+
+.scene__legend--moods { margin-top: 6px; }
+
+.legend__face {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
+  vertical-align: -4px;
+}
+
+.legend__face :deep(svg) { width: 100%; height: 100%; }
 
 @media (max-width: 620px) {
   .scene__badges { margin-left: 0; }

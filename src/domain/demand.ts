@@ -10,7 +10,9 @@
 import type { GameState, Id, Store } from './types.js';
 import type { Rng } from './rng.js';
 import { randAround } from './rng.js';
-import { AVG_BASKET_UNITS, DEMAND_ADAPTATION, REPUTATION, STAGE_CONFIG } from './schema.js';
+import {
+  AVG_BASKET_UNITS, DEMAND_ADAPTATION, FOOTFALL_PER_UNIT, REPUTATION, STAGE_CONFIG,
+} from './schema.js';
 import { findStoreProduct, getProduct, getStore, storeCatalogue } from './selectors.js';
 
 export interface DemandSample {
@@ -110,10 +112,23 @@ export function generateDayDemand(state: GameState, store: Store, rng: Rng): Dem
 }
 
 /**
+ * The footfall multiplier in force for this run. It is a player setting, so it
+ * lives in the save; a run created before the setting existed falls back to the
+ * default instead of drawing an empty street.
+ */
+export function footfallOf(state: GameState): number {
+  const value = state.meta.footfallScale;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : FOOTFALL_PER_UNIT;
+}
+
+/**
  * Crowd size for the visual scene, derived from expected demand rather than stored
  * by hand: one customer basket holds about AVG_BASKET_UNITS units.
  */
 export function refreshCustomerBases(state: GameState): void {
+  const footfall = footfallOf(state);
   for (const store of state.stores) {
     let totalUnits = 0;
     for (const sp of state.storeProducts) {
@@ -122,7 +137,7 @@ export function refreshCustomerBases(state: GameState): void {
     }
     store.dailyCustomerBase = Math.max(
       0,
-      Math.round((totalUnits / AVG_BASKET_UNITS) * trafficFactorOf(store)),
+      Math.round((totalUnits / AVG_BASKET_UNITS) * footfall * trafficFactorOf(store)),
     );
   }
 }

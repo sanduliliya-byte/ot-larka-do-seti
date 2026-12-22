@@ -18,6 +18,74 @@ export type CustomerPerson =
   | 'man' | 'woman' | 'child' | 'senior' | 'homeless' | 'drunk';
 
 /**
+ * The moods a shopper can carry over their head. Mirrors CustomerOutcome in the
+ * domain: 'served' is a happy face, 'partial' a straight mouth, 'empty' a sad one.
+ */
+export type CustomerMood = 'served' | 'partial' | 'empty';
+
+/**
+ * A round face, drawn rather than typed: an emoji depends on the platform and
+ * cannot be tinted to match the scene.
+ *
+ * The faces are drawn for a 20px bubble, so every feature is thick on purpose:
+ * eyes are filled dots with a highlight, brows carry the mood, and the mouth is
+ * a wide stroke. Thin lines disappear at scene size.
+ */
+export function faceSvg(mood: CustomerMood): string {
+  // Brows do the heavy lifting: raised for a happy face, level for a neutral one,
+  // tilted inwards for a sad one.
+  const brows =
+    mood === 'served'
+      ? `<path d="M7.4 9.2Q9.6 7.4 11.8 9" stroke="#5a4410" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+         <path d="M16.2 9Q18.4 7.4 20.6 9.2" stroke="#5a4410" stroke-width="1.5" fill="none" stroke-linecap="round"/>`
+      : mood === 'partial'
+        ? `<path d="M7.6 8.6H11.6M16.4 8.6H20.4" stroke="#5a4410" stroke-width="1.5" stroke-linecap="round"/>`
+        : `<path d="M7.4 7.8 11.6 9.6M20.6 7.8 16.4 9.6" stroke="#5a4410" stroke-width="1.5" stroke-linecap="round"/>`;
+
+  const eyes =
+    mood === 'served'
+      ? `<path d="M8 12.6Q9.8 10.4 11.6 12.6" stroke="#5a4410" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+         <path d="M16.4 12.6Q18.2 10.4 20 12.6" stroke="#5a4410" stroke-width="1.7" fill="none" stroke-linecap="round"/>`
+      : `<circle cx="9.8" cy="12.4" r="1.7" fill="#5a4410"/>
+         <circle cx="18.2" cy="12.4" r="1.7" fill="#5a4410"/>
+         <circle cx="10.4" cy="11.8" r="0.6" fill="#fff" opacity=".85"/>
+         <circle cx="18.8" cy="11.8" r="0.6" fill="#fff" opacity=".85"/>`;
+
+  const mouth =
+    mood === 'served'
+      ? `<path d="M8.4 16.2Q12 20.8 15.6 16.2" stroke="#5a4410" stroke-width="2" fill="none" stroke-linecap="round"/>`
+      : mood === 'partial'
+        ? `<path d="M8.8 17.4H15.2" stroke="#5a4410" stroke-width="2" stroke-linecap="round"/>`
+        : `<path d="M8.6 19.2Q12 15.4 15.4 19.2" stroke="#5a4410" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+
+  // A tear only for the shopper who came for goods and found empty shelves.
+  const tear =
+    mood === 'empty'
+      ? `<path d="M18.4 14.6c.9 1.2 1.4 2 1.4 2.7a1.4 1.4 0 0 1-2.8 0c0-.7.5-1.5 1.4-2.7z" fill="#7cc4f5"/>`
+      : '';
+
+  return `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="12" cy="12" r="10.4" fill="#ffd75e" stroke="#a8760a" stroke-width="1.6"/>
+    <ellipse cx="9.4" cy="7.4" rx="5.6" ry="3.4" fill="#fff" opacity=".22"
+      transform="rotate(-22 9.4 7.4)"/>
+    ${brows}
+    ${eyes}
+    ${mouth}
+    ${tear}
+  </svg>`;
+}
+
+/** A coin with the rouble sign: the shopper paid. */
+export function coinSvg(): string {
+  return `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="12" cy="12" r="10.4" fill="#4ec97a" stroke="#146c33" stroke-width="1.8"/>
+    <circle cx="12" cy="12" r="7.6" fill="none" stroke="#a8ecc2" stroke-width="1.2" opacity=".75"/>
+    <path d="M9.6 6.4v11.2M9.6 6.4h3.4a3 3 0 0 1 0 6H9.6M8 14.4h5.6"
+      stroke="#0d3f21" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/**
  * Product icons, keyed by product id. Products without an entry fall back to a
  * generic crate, so a new catalogue item never renders as an empty box.
  */
