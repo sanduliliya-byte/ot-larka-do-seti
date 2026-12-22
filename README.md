@@ -28,6 +28,8 @@ npm run preview    # раздать собранное
 
 Требования: Node.js 18+, браузер с поддержкой IndexedDB.
 
+**Поиграть онлайн:** [https://sanduliliya-byte.github.io/ot-larka-do-seti/](https://sanduliliya-byte.github.io/ot-larka-do-seti/)
+
 **Выложить в интернет:** на сервер достаточно скопировать содержимое `dist/`
 (после `npm run build`) — Node.js на сервере не нужен. Быстрее всего — GitHub
 Pages: репозиторий → Settings → Pages → Source = GitHub Actions. Пошагово —

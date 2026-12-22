@@ -4,36 +4,36 @@
 [SPEC.md](../SPEC.md), установка — в [README.md](../README.md), публикация — в
 [GITHUB.md](GITHUB.md).
 
-## 1. Что от вас требуется сделать один раз
+## 0. Игра уже опубликована
 
-Эти шаги я сделать за вас не могу: нужен доступ к вашему аккаунту GitHub.
+**Ссылка для сдачи:** [https://sanduliliya-byte.github.io/ot-larka-do-seti/](https://sanduliliya-byte.github.io/ot-larka-do-seti/)
 
-1. Создать пустой **публичный** репозиторий на github.com (без README и .gitignore).
-2. В папке `D:\work\games\test-shop` выполнить:
+Проверено: страница открывается, экран 18+, «Новая игра» создаёт партию, прогресс
+сохраняется в IndexedDB, ошибок в консоли нет. Репозиторий:
+[github.com/sanduliliya-byte/ot-larka-do-seti](https://github.com/sanduliliya-byte/ot-larka-do-seti)
+(публичный, ветка `main`).
 
-   ```bash
-   git config --global user.name "Ваше Имя"      # если ещё не делали
-   git config --global user.email "ваш@email"    # если ещё не делали
-   git add .
-   git status                                    # node_modules и dist быть не должно
-   git commit -m "От ларька до торговой сети: игра и документация"
-   git remote add origin https://github.com/ВАШ-ЛОГИН/ot-larka-do-seti.git
-   git push -u origin main
-   ```
+Публикация автоматическая: любой пуш в `main` запускает
+`.github/workflows/pages.yml` → сборка → деплой на Pages. Включается один раз в
+**Settings → Pages → Source = GitHub Actions**. Если поменяете аккаунт или
+репозиторий — адрес изменится на `https://<логин>.github.io/<репо>/`.
 
-   Подробнее, с токеном и скриншотами шагов — в [GITHUB.md](GITHUB.md).
+## 1. Как вносить правки и обновлять ссылку
 
-3. В репозитории: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
-   После пуша в `main` workflow `.github/workflows/pages.yml` сам соберёт проект и
-   опубликует его. Ссылка для сдачи:
-   `https://ВАШ-ЛОГИН.github.io/ot-larka-do-seti/`
-   (появится в разделе **Actions** после зелёной галочки, займёт пару минут).
+```bash
+git add .
+git status        # node_modules и dist быть не должно
+git commit -m "Кратко: что изменил"
+git push
+```
+
+Через пару минут ссылка обновится. Контроль: **Actions** — зелёная галочка.
 
 ## 2. Что проверяет приёмка и где это лежит
 
 | Требование | Где смотреть | Статус |
 |---|---|---|
-| Игра открывается по ссылке, без установки | GitHub Pages, ссылка выше | настраивается при пуше |
+| Игра открывается по ссылке, без установки | GitHub Pages, ссылка выше | работает, проверено |
 | Исходный код в репозитории | `src/` | готово |
 | README: описание, запуск, скриншоты | [README.md](../README.md) | готово |
 | Спецификация: модель данных, правила, алгоритмы | [SPEC.md](../SPEC.md) (v2.4) | готово |
@@ -74,10 +74,10 @@ npm run build      # dist/ собирается
 
 `node_modules/`, `dist/`, `.vite/`, `coverage/`, `.env`, `.env.*`, `*.local`, логи.
 Они уже в `.gitignore`. Проверка перед коммитом: `git status` не показывает
-   `node_modules/` и `dist/` в списке добавляемых файлов.
+`node_modules/` и `dist/` в списке добавляемых файлов.
 
-После первого коммита все новые правки — это три команды из пункта 1: `git add .`,
-`git commit -m "..."`, `git push`.
+`netlify.toml` в корне — запасной вариант публикации (publish `dist`, SPA-редирект).
+Для GitHub Pages он ни на что не влияет; удалите, если не нужен.
 
 `archive/comparative-test/` — это архив сравнительного тестирования моделей (не
 часть игры), его можно оставить: он описан в README и не мешает сборке.
