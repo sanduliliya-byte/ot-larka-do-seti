@@ -6,7 +6,10 @@
 
 ## 0. Игра уже опубликована
 
-**Ссылка для сдачи:** [https://sanduliliya-byte.github.io/ot-larka-do-seti/](https://sanduliliya-byte.github.io/ot-larka-do-seti/)
+**Что вставить в форму «Ссылка на проект»:** [https://github.com/sanduliliya-byte/ot-larka-do-seti](https://github.com/sanduliliya-byte/ot-larka-do-seti)
+— это одна ссылка на все материалы: README со скриншотами, SPEC, AI_WORKLOG,
+docs и ссылка на игру (в README, раздел «Быстрый старт»). Прямая ссылка на игру:
+[https://sanduliliya-byte.github.io/ot-larka-do-seti/](https://sanduliliya-byte.github.io/ot-larka-do-seti/)
 
 Проверено: страница открывается, экран 18+, «Новая игра» создаёт партию, прогресс
 сохраняется в IndexedDB, ошибок в консоли нет. Репозиторий:

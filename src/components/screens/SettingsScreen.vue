@@ -323,6 +323,17 @@ async function reset(): Promise<void> {
       </button>
     </div>
 
+    <div class="panel">
+      <h2 class="panel__title">Сброс настроек</h2>
+      <p class="panel__hint">
+        Вернуть скорость, масштаб, ширину, проходимость и дни закрытия к значениям по
+        умолчанию. Сохранение игры и адаптация не затрагиваются.
+      </p>
+      <button type="button" class="btn" @click="settings.restoreDefaults()">
+        ↺ Сбросить настройки
+      </button>
+    </div>
+
     <button type="button" class="btn" @click="store.openMenu()">← В главное меню</button>
   </section>
 </template>
